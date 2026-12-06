@@ -1,55 +1,152 @@
-# CLDF — Educação para a Cidadania
+# CLDF — Quizzes gamificados
 
-Aplicação de demonstração com React, TypeScript e uma API Node executada junto com o Vite. O administrador publica quizzes e acompanha as participações e o ranking por quiz. O participante abre um link, responde e recebe 16 pontos por acerto.
+Plataforma React + TypeScript + Tailwind CSS, com API Node.js/Express e persistência JSON no servidor. Quizzes são modelos reutilizáveis; cada turma possui um link, perguntas congeladas na versão aplicada e ranking próprio.
 
-## Executar
+## Executar no VS Code
 
-Use Node.js 22.12 ou superior e pnpm. No terminal, dentro da pasta do projeto:
+Requisitos: Node.js 22.12+ e pnpm. Abra o terminal na pasta deste projeto:
+
+No Windows (PowerShell), se aparecer **“pnpm não é reconhecido”**, instale o pnpm uma vez:
+
+```powershell
+npm.cmd install -g pnpm
+```
+
+Depois, no terminal aberto dentro de **Projeto_CLDF** (a pasta que contém `package.json`), execute:
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd dev
+```
+
+Se o comando continuar não sendo reconhecido após a instalação, feche e reabra o VS Code para atualizar o PATH. Se `npm.cmd` também não for reconhecido, instale/configure o Node.js e reabra o VS Code antes de continuar.
+
+Com o pnpm já disponível, os comandos equivalentes são:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Abra http://localhost:8443. No notebook da apresentação, com as dependências já instaladas e o Node fornecido pelo Codex, o comando equivalente no PowerShell é:
+Abra http://localhost:8443. O mesmo comando inicia o frontend Vite e a API na porta 3001. Use Ctrl+C para encerrar. Não é necessário iniciar dois terminais. `pnpm dev:api` inicia somente a API.
 
-```powershell
-& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe" ".\node_modules\vite\bin\vite.js"
-```
-
-Para conferir a compilação e testar a versão compilada, encerre o servidor de desenvolvimento e execute `pnpm build` e `pnpm preview`. A API funciona nos dois modos. Para outra porta, defina a variável `PORT`.
+Administrador: http://localhost:8443/admin/login — usuário `admin`, senha inicial `admin`. Defina `CLDF_ADMIN_PASSWORD` antes de disponibilizar o sistema publicamente. Participantes usam nome, e-mail e senha (mínimo 6 caracteres). A validação de e-mail é sintática, sem confirmação por mensagem. Senhas são armazenadas com scrypt e salt; cookies de sessão são HttpOnly/SameSite=Lax. Sessões expiram em 8 horas e são encerradas quando a API reinicia.
 
 ## Demonstrar
 
-1. Entre em **/admin** com usuário **admin** e senha **admin**. Abra **Criar novo quiz**, preencha as perguntas, marque o gabarito e salve.
-2. Abra o link de participação em outra aba. Entre com e-mail e senha ou escolha **Criar conta** e informe nome, e-mail e senha (mínimo de 6 caracteres). O sistema retorna ao quiz após o login. Se for compartilhar na rede local, abra o painel pelo endereço de rede do notebook exibido pelo Vite e copie o link de participação. Os dispositivos precisam alcançar esse endereço.
-3. Em **Admin → Quizzes publicados**, selecione o quiz e crie uma **Nova turma** para cada palestra. Selecione o evento e clique em **Gerar QR Code**. No notebook, confira o endereço de rede exibido antes de projetar o código.
-4. Abra **Inscritos e ranking** para acompanhar a turma. O painel atualiza a cada cinco segundos. O aluno entra na lista após acessar o evento autenticado, e a primeira entrega define a pontuação no ranking daquela turma. A turma de demonstração de Cidadania contém dez alunos fictícios. As turmas novas começam vazias.
+1. Entre como administrador, abra **Criar novo quiz**, escolha um tema, preencha perguntas e marque as respostas corretas.
+2. Em **Quizzes publicados**, use **Criar nova turma**, informe o nome e, opcionalmente, a data. Cada turma usa a versão do quiz vigente naquele momento.
+3. Clique em **Gerar QR Code**. Copie o link ou baixe o SVG para projetar/imprimir. Para celulares na mesma rede, substitua `localhost` no endereço por seu IP de rede (o Vite mostra esse endereço). A rede/firewall precisa permitir o acesso à porta do frontend.
+4. Abra o link em outro navegador, janela anônima ou celular. Cadastre o participante. O login preserva o destino da turma. Confirme cada resposta; ao final, clique em **Concluir quiz**.
+5. O painel **Inscritos e ranking** atualiza a cada 5 segundos. Cada participante possui uma participação oficial por turma. Reabrir o link retoma a participação ou mostra o resultado salvo.
+6. Exporte CSV/PDF da turma ou abra **Relatório consolidado do quiz**. Registros demonstrativos são excluídos. Para usar o mesmo quiz em outra palestra, crie outra turma.
 
-O desafio educativo original da jornada é um exemplo fixo. Os quizzes criados no painel usam seus próprios links. Os indicadores de progresso da jornada são ilustrativos.
+É necessário sair do participante para entrar como administrador no mesmo navegador. Para acompanhamento simultâneo, use perfis/janelas anônimas separados.
 
-## Persistência e API
+## Regras de pontuação e relatórios
 
-O primeiro salvamento cria `data/quizzes.json`. O arquivo guarda contas, hashes de senha com salt, perguntas, gabaritos e tentativas concluídas. Os dados sobrevivem ao reinício e a pasta é ignorada pelo Git. Com o servidor parado, copie o arquivo para fazer backup. Para testes, a variável `QUIZ_DATA_FILE` permite usar outro arquivo (fora das pastas públicas). Execute um único processo de servidor por arquivo. Cada gravação substitui o JSON por renomeação após escrever uma cópia temporária.
+- Cada acerto vale exatamente 16 pontos/XP, sem bônus. O servidor calcula o resultado.
+- Respostas confirmadas não podem ser alteradas. Só as questões já respondidas expõem o gabarito ao participante.
+- O XP do perfil soma participações concluídas em turmas diferentes; repetir uma requisição não duplica XP.
+- Ranking por turma: empates compartilham posição (1, 1, 3). Pendentes ficam sem posição.
+- CSV: UTF-8 com BOM, separador `;`, campos escapados e proteção contra fórmulas de planilha. Inclui identificação, turma, conclusão, acertos, total, percentual e XP.
+- PDF: cabeçalho CLDF, indicadores, tabela completa com paginação. Médias usam somente participações concluídas. Datas usam horário de Brasília; datas antigas desconhecidas aparecem como “Não registrada”.
+- Consolidado: uma linha por participação, inclusive quando a mesma pessoa respondeu em duas turmas; a posição é a classificação dessas participações no consolidado.
+- Encerrar turma impede novas inscrições e respostas. A interface solicita confirmação; é possível reabrir.
+- Editar quiz cria nova versão. Turmas existentes preservam o conteúdo aplicado. Excluir um quiz com turmas arquiva o modelo e preserva os dados; sem turmas, exclui definitivamente.
 
-| Método e rota | Finalidade |
-| --- | --- |
-| POST /api/quizzes | Publica um quiz com título e questões. Cada questão contém text, options e correct (índice a partir de zero). Retorna id. |
-| GET /api/quizzes | Lista os quizzes e os relatórios por evento (admin). |
-| POST /api/turmas | Cria evento para quizId com o nome indicado em name (admin). |
-| POST /api/quizzes/:id/inscricao | Inscreve o participante no evento e entrega suas questões. O id identifica a turma. |
-| GET /api/quizzes/:id | Entrega o título, as perguntas e as alternativas ao participante. |
-| POST /api/quizzes/:id/respostas | Recebe answers (índices na ordem das perguntas) e key (identificador da tentativa). Retorna correct, total e score. Reenviar a mesma tentativa mantém uma única participação. |
+Níveis: Explorador da Cidadania (0–79 XP), Aprendiz Cívico (80–239), Cidadão Participativo (240–479), Embaixador da Cidadania (480+). Conquistas: primeira conclusão, todas corretas, três temas distintos. O avatar e a barra evoluem com o XP real.
 
-As requisições POST usam JSON. O servidor valida o gabarito e calcula os acertos. No ranking de cada evento, vale a primeira tentativa concluída por participante. Links antigos identificam a turma inicial do quiz. Tentativas antigas anônimas continuam nas estatísticas gerais.
+## Dados e migração
 
-## Alcance da demonstração
+`DATA_DIR` define o diretório de persistência, com padrão `./data` relativo à raiz de execução. A pasta é criada automaticamente. Arquivos com envelope `{schemaVersion: 2, items: [...]}`:
 
-Esta versão destina-se a uma rede de demonstração confiável. O painel e as estatísticas exigem sessão administrativa. O acesso ao quiz exige sessão de participante. Cada perfil possui seu próprio cookie HttpOnly, com validade de oito horas. Reiniciar a API encerra as sessões. A validação de e-mail verifica o formato. Para sair, use **Sair** no painel ou na área do participante. A senha administrativa da demonstração pode ser substituída pela variável de ambiente CLDF_ADMIN_PASSWORD antes de iniciar o servidor. Use HTTPS e uma senha administrativa forte ao hospedar o sistema. O GitHub Pages serve arquivos estáticos: publicar apenas a pasta dist não inicia a API.
+- `quizzes.json`: título, tema, descrição, versão, questões e gabaritos, datas e arquivamento.
+- `turmas.json`: quizId, código, nome, data, estado e snapshot do quiz aplicado.
+- `participantes.json`: nome, e-mail normalizado, hash/salt e data de cadastro.
+- `respostas.json`: participanteId, quizId, turmaId, respostas confirmadas, situação, datas, acertos e XP.
 
+No primeiro início, o formato antigo de `data/quizzes.json` é migrado automaticamente. O original fica em `quizzes.legacy-backup.json`; `schema-v2.json` marca a conclusão. Links/IDs e hashes antigos são preservados. A primeira tentativa antiga vira a participação oficial; as demais ficam preservadas no backup original. Dados demonstrativos são marcados e excluídos do XP institucional e das exportações. O conteúdo legado é mantido; os cinco temas institucionais estão disponíveis no editor, sem inventar conteúdos curriculares.
 
-## Apresentar no GitHub Pages
+Escritas são serializadas numa fila por processo, gravadas em arquivo temporário e substituídas por rename. Uma resposta altera apenas `respostas.json`. Use **um único processo Node por DATA_DIR**, em disco local. Esta solução não suporta múltiplas réplicas escrevendo no mesmo diretório. Não edite JSON manualmente com a API em execução. Para backup consistente, pare a API e copie todo o DATA_DIR. Não exclua o backup de migração antes de conferir os dados. Erros de leitura não provocam descarte silencioso do arquivo.
 
-Abra https://carlosvictor01.github.io/Projeto_CLDF/ e escolha Acesso administrativo (admin / admin) ou crie uma conta fictícia de participante. A demonstração estática armazena dados neste navegador. Quizzes e turmas personalizados e respostas não se sincronizam entre aparelhos. A turma de demonstração já inclui dez exemplos. Para participação coletiva com ranking compartilhado, use a versão Node.
+Os dados são ignorados pelo Git. Se usar outro DATA_DIR dentro do projeto, adicione esse diretório ao `.gitignore`; nunca use `public` ou `dist` para dados privados. `QUIZ_DATA_FILE` foi substituído por `DATA_DIR`.
 
-Ao alterar o projeto, execute `pnpm build:pages` e inclua a pasta gerada `demo/` no commit. O Pages publica a raiz da branch main. O comando `pnpm dev` continua usando a API e o JSON no disco.
+## Estrutura
+
+```text
+server/
+  app.ts           rotas REST, autorização e regras de negócio
+  auth.ts          login, cookies e hashes
+  model.ts         tipos do domínio
+  storage.ts       persistência serializada e migração
+  reports.ts       ranking e exportações CSV/PDF
+  events.ts        compatibilidade de migração do legado
+  dev.mjs          inicia API e Vite juntos
+  index.ts         servidor HTTP
+  production.ts    entrada de produção
+src/
+  App.tsx          rotas e proteção de acesso
+  features/admin/  painel, editor e gestão de turmas
+  features/auth/   login e logout
+  features/quiz/   cliente API e participação
+  features/learning/ perfil, jornada e progresso reais
+  components/     componentes visuais compartilhados
+  index.css        tema Tailwind e estilos globais
+```
+
+As telas antigas que usavam estado fictício e o adaptador localStorage foram removidos do aplicativo. `/desafio` redireciona para Jornada e `/resultado` para Progresso. A pasta `demo/` é um artefato histórico do GitHub Pages; não representa esta implementação e não é usada pelo servidor.
+
+## API principal
+
+| Método | Rota | Acesso / finalidade |
+| --- | --- | --- |
+| POST | /api/auth/admin, /register, /login, /logout | Autenticação (prefixo /api/auth em todas) |
+| GET | /api/auth/session | Estado da sessão |
+| GET, POST | /api/quizzes | Admin: listar/criar |
+| GET, PATCH, DELETE | /api/quizzes/:id | Admin: consultar/editar/excluir; PATCH exige version atual |
+| GET, POST | /api/quizzes/:id/turmas | Admin: listar/criar turmas |
+| GET, PATCH | /api/turmas/:id | Admin: consultar/encerrar/reabrir |
+| GET | /api/turmas/:id/participantes, /ranking | Admin: inscritos e classificação |
+| GET | /api/acesso/:codigo | Participante: dados de acesso |
+| POST | /api/acesso/:codigo/inscricao | Participante: inscrição idempotente |
+| GET | /api/participacoes/:id | Titular: retomar |
+| PUT | /api/participacoes/:id/respostas/:perguntaId | Titular: confirmar alternativa com selected |
+| POST | /api/participacoes/:id/conclusao | Titular: concluir e contabilizar XP |
+| GET | /api/me, /api/me/progresso, /api/me/participacoes, /api/me/quizzes | Perfil e dados consolidados do titular |
+| GET | /api/relatorios/turmas/:id?formato=csv ou pdf | Admin: relatório da turma |
+| GET | /api/relatorios/quizzes/:id?formato=csv ou pdf | Admin: consolidado |
+| GET | /api/health | Disponibilidade |
+
+## Produção e Docker futuro
+
+```sh
+pnpm build
+pnpm start
+```
+
+`pnpm start` define NODE_ENV=production. A API serve `dist` e faz fallback das rotas React na mesma porta, padrão **3001**. Não use `vite preview` como servidor de produção: ele requer a API separada para seu proxy.
+
+Variáveis no PowerShell, antes de iniciar:
+
+```powershell
+$env:PORT='3001'              # API e servidor de produção
+$env:VITE_PORT='8443'         # somente frontend em desenvolvimento
+$env:DATA_DIR='./data'        # persistência; futuro volume Docker
+$env:CLDF_ADMIN_PASSWORD='defina-uma-senha-forte'
+pnpm dev
+```
+
+Todas as chamadas do frontend usam `/api/...`; o Vite encaminha para a porta da API. Em produção, frontend e API compartilham a origem. Para um futuro container, execute a partir da raiz, inclua `dist`, `server`, `src/features/quiz/questions.ts` (semente de migração), dependências e monte um volume persistente em DATA_DIR. `tsx` é necessário também para iniciar em produção.
+
+**GitHub Pages não executa esta API Node e não permite gravar os JSON compartilhados.** Esta versão deve ser hospedada em um ambiente com Node e disco persistente. O antigo comando `build:pages` foi removido para evitar publicar uma interface desconectada da API. Este trabalho não publica nem altera o repositório remoto.
+
+## Verificação
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm test
+```
+
+Os testes usam diretórios isolados em `.cache`, sem alterar os dados reais. Cobrem autorização, inscrições concorrentes, retomada, bloqueio de respostas, snapshots, turmas isoladas, XP idempotente, CSV/PDF, migração e fallback SPA. `tests/browser.mjs` é uma verificação opcional com Playwright/Edge: inicie o sistema com DATA_DIR de teste, informe TEST_URL e PLAYWRIGHT_PATH e execute `node tests/browser.mjs`.

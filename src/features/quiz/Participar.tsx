@@ -1,65 +1,184 @@
-import { useState } from 'react'
-import { Link, useLoaderData, useParams } from 'react-router'
-import { request } from './api'
-import type { QuizResult } from './result'
-
-import { Logout } from '../auth/Login'
-
-export type PublishedQuiz = { title: string; event: string; questions: { text: string; options: string[] }[] }
-
-export default function Participar() {
-  const quiz = useLoaderData() as PublishedQuiz
-  const { id } = useParams()
-  return <Attempt key={id} quiz={quiz} id={id!} />
+import { useState } from "react"
+import { Link, useLoaderData } from "react-router"
+import { request } from "./api"
+import { Logout } from "../auth/Login"
+export type PublishedQuiz = {
+  id: string
+  title: string
+  turma: string
+  closed: boolean
+  status: string
+  correct: number
+  total: number
+  xp: number
+  answers: { questionId: string; selected: number; correct: boolean }[]
+  questions: {
+    id: string
+    text: string
+    options: string[]
+    correct?: number
+    explanation?: string
+  }[]
 }
-
-function Attempt({ quiz, id }: { quiz: PublishedQuiz; id: string }) {
-  const [key] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join(''))
-  const [answers, setAnswers] = useState<number[]>([])
+export default function Participar() {
+  const loaded = useLoaderData() as PublishedQuiz
+  const [attempt, setAttempt] = useState(loaded)
+  const [index, setIndex] = useState(
+    Math.min(loaded.answers.length, loaded.total - 1),
+  )
   const [selected, setSelected] = useState<number | null>(null)
-  const [result, setResult] = useState<QuizResult | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const current = quiz.questions[answers.length]
-  const last = answers.length + 1 === quiz.questions.length
-
-  async function advance() {
-    if (selected === null || busy) return
-    const next = [...answers, selected]
-    if (!last) {
-      setAnswers(next)
-      setSelected(null)
-      return
-    }
+  const [error, setError] = useState("")
+  const q = attempt.questions[index]
+  const answer = attempt.answers.find((a) => a.questionId === q.id)
+  async function act(finish = false) {
     setBusy(true)
-    setError('')
-    try { setResult(await request<QuizResult>('/api/quizzes/' + id + '/respostas', { key, answers: next })) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Falha ao enviar. Tente novamente.') }
-    finally { setBusy(false) }
+    setError("")
+    try {
+      setAttempt(
+        await request<PublishedQuiz>(
+          "/api/participacoes/" +
+            attempt.id +
+            (finish ? "/conclusao" : "/respostas/" + q.id),
+          finish ? {} : { selected },
+          finish ? "POST" : "PUT",
+        ),
+      )
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
-
-  return <main className="mx-auto max-w-xl p-5 font-body">
-    <Logout role="participante" />
-    <h1 className="my-5 text-3xl font-black text-cldf-blue">{quiz.title}</h1>
-    <p className="mb-4 font-semibold text-cldf-blue">{quiz.event}</p>
-    <section className="space-y-5 rounded-3xl bg-white p-6 shadow">
-      {result ? <>
-        <h2 className="text-xl font-bold">Desafio concluído!</h2>
-        <p>{result.correct} de {result.total} acertos · {result.score} pontos</p>
-        <Link className="text-cldf-blue underline" to="/">Voltar ao início</Link>
-      </> : <>
-        <p>Questão {answers.length + 1} de {quiz.questions.length}</p>
-        <fieldset disabled={busy} className="space-y-2">
-          <legend className="mb-3 text-xl font-bold">{current.text}</legend>
-          {current.options.map((option, index) => <label key={index} className="flex gap-3 rounded-xl border border-blue-100 p-3">
-            <input type="radio" name="answer" checked={selected === index} onChange={() => setSelected(index)} />{option}
-          </label>)}
-        </fieldset>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy || selected === null} onClick={advance} className="rounded-xl bg-cldf-blue px-5 py-3 font-bold text-white disabled:opacity-50">
-          {busy ? 'Enviando…' : last ? 'Enviar respostas' : 'Próxima pergunta'}
-        </button>
-      </>}
-    </section>
-  </main>
+  return (
+    <main className="min-h-screen bg-cldf-bg p-4 font-body">
+      <div className="mx-auto max-w-xl">
+        <header className="mb-5 flex items-center justify-between gap-4 text-cldf-blue">
+          <Link to="/jornada">← Jornada</Link>
+          <Logout role="participante" />
+        </header>
+        <section className="rounded-3xl bg-white p-6 shadow-lg">
+          <p className="text-sm text-slate-600">{attempt.turma}</p>
+          <h1 className="mb-4 font-display text-2xl font-black text-cldf-blue">
+            {attempt.title}
+          </h1>
+          {attempt.status === "completed" ? (
+            <div role="status" className="space-y-5 text-center">
+              <span className="text-6xl" aria-hidden>
+                🏅
+              </span>
+              <h2 className="text-2xl font-bold">Participação concluída!</h2>
+              <p className="text-xl">
+                {attempt.correct} de {attempt.total} acertos
+              </p>
+              <p className="text-3xl font-black text-cldf-blue">
+                +{attempt.xp} XP
+              </p>
+              <p>16 pontos por acerto. Seu resultado foi salvo.</p>
+              <Link
+                className="block rounded-xl bg-cldf-blue p-4 font-bold text-white"
+                to="/progresso"
+              >
+                Ver minha evolução
+              </Link>
+            </div>
+          ) : (
+            <>
+              <label className="block">
+                Questão {index + 1} de {attempt.total}
+                <progress
+                  className="my-3 w-full accent-blue-800"
+                  value={attempt.answers.length}
+                  max={attempt.total}
+                />
+              </label>
+              {attempt.closed && (
+                <p role="alert" className="mb-4 rounded-xl bg-amber-50 p-3">
+                  Esta turma foi encerrada. Suas respostas confirmadas estão
+                  salvas.
+                </p>
+              )}
+              <fieldset disabled={busy || !!answer || attempt.closed}>
+                <legend className="mb-4 text-lg font-bold">{q.text}</legend>
+                <div className="space-y-3">
+                  {q.options.map((option, i) => (
+                    <label
+                      key={i}
+                      className={
+                        "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 p-4 " +
+                        ((answer?.selected ?? selected) === i
+                          ? "border-cldf-blue bg-blue-50"
+                          : "border-slate-200")
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name={q.id}
+                        checked={(answer?.selected ?? selected) === i}
+                        onChange={() => setSelected(i)}
+                      />
+                      {option}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {answer && (
+                <div
+                  role="status"
+                  className={
+                    "mt-4 rounded-xl p-4 " +
+                    (answer.correct
+                      ? "bg-green-50 text-green-900"
+                      : "bg-amber-50 text-amber-900")
+                  }
+                >
+                  <strong>
+                    {answer.correct
+                      ? "Resposta correta! +16 pontos"
+                      : "Vamos aprender juntos."}
+                  </strong>
+                  {!answer.correct && (
+                    <p>Resposta correta: {q.options[q.correct!]}</p>
+                  )}
+                  {q.explanation && <p>{q.explanation}</p>}
+                </div>
+              )}
+              {!answer ? (
+                <button
+                  disabled={selected === null || busy || attempt.closed}
+                  className="mt-5 w-full rounded-xl bg-cldf-blue p-4 font-bold text-white disabled:opacity-50"
+                  onClick={() => act()}
+                >
+                  Confirmar resposta
+                </button>
+              ) : index < attempt.total - 1 ? (
+                <button
+                  className="mt-5 w-full rounded-xl bg-cldf-blue p-4 font-bold text-white"
+                  onClick={() => {
+                    setIndex(index + 1)
+                    setSelected(null)
+                  }}
+                >
+                  Próxima questão
+                </button>
+              ) : (
+                <button
+                  disabled={busy || attempt.closed}
+                  className="mt-5 w-full rounded-xl bg-cldf-blue p-4 font-bold text-white disabled:opacity-50"
+                  onClick={() => act(true)}
+                >
+                  Concluir quiz
+                </button>
+              )}
+            </>
+          )}
+          {error && (
+            <p role="alert" className="mt-4 text-red-700">
+              {error}
+            </p>
+          )}
+        </section>
+      </div>
+    </main>
+  )
 }

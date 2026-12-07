@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { QuizAccordion } from "./QuizAccordion"
+import { JourneyRanking } from "./JourneyRanking"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { QRCodeSVG } from "qrcode.react"
 import { request } from "../quiz/api"
-import { Logout } from "../auth/Login"
-type Quiz = { id: string; title: string; theme: string; version: number; archivedAt: string | null }
-type Turma = {
+import { Header } from "../../components/Header"
+type Quiz = { modo: "evento" | "jornada"; turmasCount: number; journeyCount: number; id: string; title: string; theme: string; version: number; archivedAt: string | null }
+type Turma = { date: string | null; participants: number;
   id: string
   name: string
   code: string
@@ -32,35 +34,23 @@ type Report = {
   }
 }
 const button =
-  "rounded-xl border border-blue-200 bg-white px-4 py-3 font-bold text-cldf-blue disabled:opacity-50"
-function Exports({ path }: { path: string }) {
-  return (
-    <span className="flex flex-wrap gap-2">
-      {["csv", "pdf"].map((f) => (
-        <a
-          className={button}
-          key={f}
-          href={"/api/relatorios/" + path + "?formato=" + f}
-        >
-          Exportar {f.toUpperCase()}
-        </a>
-      ))}
-    </span>
-  )
-}
+  "rounded-xl border border-blue-200 bg-white px-3 py-2 font-bold text-cldf-blue disabled:opacity-50"
 function QuizCard({
   quiz,
   index,
-  reload,
+  reload, initialTurma = "", journey = false, onNewTurma,
 }: {
+  onNewTurma: () => void
+  journey?: boolean
+  initialTurma?: string
   quiz: Quiz
   index: number
   reload: () => void
 }) {
   const [turmas, setTurmas] = useState<Turma[]>([])
-  const [selected, setSelected] = useState("")
+  const [selected, setSelected] = useState(initialTurma)
   const [report, setReport] = useState<Report>()
-  const [panel, setPanel] = useState("")
+  const [panel, setPanel] = useState(initialTurma ? "qr" : "")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -74,7 +64,7 @@ function QuizCard({
     setSelected((current) => current || data[0]?.id || "")
   }
   useEffect(() => {
-    load().catch((e) => setError(e.message))
+    if (!journey) load().catch((e) => setError(e.message))
   }, [quiz.id])
   useEffect(() => {
     setReport(undefined)
@@ -87,6 +77,7 @@ function QuizCard({
         )
         if (active) {
           setReport(data)
+          setTurmas(current => current.map(t => t.id === selected ? {...t, participants: data.stats.participants} : t))
           setError("")
         }
       } catch (e) {
@@ -111,22 +102,6 @@ function QuizCard({
       setBusy(false)
     }
   }
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const values = Object.fromEntries(new FormData(form))
-    if (typeof values.date === 'string' && values.date) values.date = new Date(values.date).toISOString()
-    void run(async () => {
-      const t = await request<Turma>(
-        "/api/quizzes/" + quiz.id + "/turmas",
-        values,
-      )
-      await load()
-      setSelected(t.id)
-      setPanel("qr")
-      form.reset()
-    })
-  }
   function downloadQR() {
     const svg = qr.current?.querySelector("svg")
     if (!svg) return
@@ -143,8 +118,7 @@ function QuizCard({
   return (
     <article
       className={
-        "rounded-3xl border border-blue-100 p-5 shadow-sm " +
-        (index % 2 ? "bg-slate-100" : "bg-white")
+        "space-y-4"
       }
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -158,8 +132,9 @@ function QuizCard({
           </p>
         </div>
         {!quiz.archivedAt && <div className="flex gap-2">
+          {!journey && <button className={button} onClick={onNewTurma}>Nova Turma</button>}
           <Link className={button} to={"/admin/quizzes/" + quiz.id + "/editar"}>
-            Editar
+            Editar Quiz
           </Link>
           <button
             disabled={busy}
@@ -176,74 +151,15 @@ function QuizCard({
                 })
             }}
           >
-            Excluir
+            Excluir Quiz
           </button>
         </div>}
       </div>
-      {!quiz.archivedAt && <details className="my-5 rounded-xl border border-blue-100 p-4">
-        <summary className="cursor-pointer font-bold text-cldf-blue">
-          Criar nova turma
-        </summary>
-        <form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label>
-            Nome da turma
-            <input
-              name="name"
-              required
-              maxLength={100}
-              className="block w-full rounded-xl border bg-white p-3"
-              placeholder="Escola X — Matutino"
-            />
-          </label>
-          <label>
-            Data e hora (opcional)
-            <input
-              name="date"
-              type="datetime-local"
-              className="block w-full rounded-xl border bg-white p-3"
-            />
-          </label>
-          <button disabled={busy} className={button}>
-            Criar turma e QR Code
-          </button>
-        </form>
-      </details>}
-      <label className="block font-bold">
-        Turma / sessão
-        <select
-          className="my-2 block w-full rounded-xl border bg-white p-3 font-normal"
-          value={selected}
-          onChange={(e) => {
-            setSelected(e.target.value)
-            setMessage("")
-          }}
-        >
-          <option value="" disabled>
-            Selecione uma turma
-          </option>
-          {turmas.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} · {t.status === "open" ? "Aberta" : "Encerrada"} · v
-              {t.quizVersion}
-            </option>
-          ))}
-        </select>
-      </label>
+      {journey ? <JourneyRanking id={quiz.id} /> : <>
+      <ul className="my-4 space-y-3">{turmas.map(t => <li key={t.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><strong>{t.name}</strong><p>{t.date ? new Date(t.date).toLocaleString('pt-BR') : 'Data não registrada'} · {t.participants} participantes</p><div className="flex flex-wrap gap-2"><button className={button} onClick={() => { setSelected(t.id); setPanel('qr') }}>QR Code</button><button className={button} onClick={() => { setSelected(t.id); setPanel('ranking') }}>Ranking da turma</button><button className={button} onClick={() => { const name = prompt('Nome da turma', t.name); if(name?.trim()) void run(async () => { await request('/api/turmas/' + t.id, {name}, 'PATCH'); await load(); reload() }) }}>Editar turma</button><button className={button} onClick={() => { if(confirm('Excluir esta turma e suas respostas definitivamente?')) void run(async () => { await request('/api/turmas/' + t.id, undefined, 'DELETE'); setSelected(''); setPanel(''); await load(); reload() }) }}>Excluir turma</button></div></li>)}</ul>
       {turma && (
         <>
           <div className="my-4 flex flex-wrap gap-2">
-            <button
-              className={button}
-              onClick={() => setPanel(panel === "qr" ? "" : "qr")}
-            >
-              Gerar QR Code
-            </button>
-            <button
-              className={button}
-              onClick={() => setPanel(panel === "ranking" ? "" : "ranking")}
-            >
-              Inscritos e ranking
-            </button>
             <button
               disabled={busy}
               className={button}
@@ -329,7 +245,7 @@ function QuizCard({
                   institucionais.
                 </p>
               )}
-              <Exports path={"turmas/" + turma.id} />
+
               {report ? (
                 <>
                   <p className="my-4">
@@ -394,15 +310,7 @@ function QuizCard({
           )}
         </>
       )}
-      <details className="mt-5">
-        <summary className="cursor-pointer font-bold">
-          Relatório consolidado do quiz
-        </summary>
-        <p className="my-3 text-sm">
-          Uma linha por participação; dados demonstrativos excluídos.
-        </p>
-        <Exports path={"quizzes/" + quiz.id} />
-      </details>
+      </>}
       {message && (
         <p role="status" className="mt-3">
           {message}
@@ -417,6 +325,12 @@ function QuizCard({
   )
 }
 export function PublishedQuizzes() {
+  const [createdId, setCreatedId] = useState("")
+  const [mode, setMode] = useState<'evento' | 'jornada'>('evento')
+  const [linkQuiz, setLinkQuiz] = useState('')
+  const [newTurma, setNewTurma] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(false)
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [error, setError] = useState("")
   const load = () => {
@@ -426,12 +340,9 @@ export function PublishedQuizzes() {
   }
   useEffect(load, [])
   return (
-    <main className="min-h-screen bg-cldf-bg p-5 font-body">
-      <div className="mx-auto max-w-4xl">
-        <header className="mb-6 flex items-center justify-between">
-          <Link to="/admin">← Painel administrativo</Link>
-          <Logout role="admin" />
-        </header>
+    <div className="min-h-screen bg-cldf-bg font-body">
+      <Header role="admin" />
+      <main className="mx-auto max-w-4xl px-5 py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-display text-3xl font-black text-cldf-blue">
             Quizzes publicados
@@ -440,13 +351,14 @@ export function PublishedQuizzes() {
             Criar novo quiz
           </Link>
         </div>
+        <nav aria-label="Modo dos quizzes" className="mb-5 flex gap-3">{(['evento', 'jornada'] as const).map(m => <button key={m} aria-pressed={mode === m} className={'rounded-full px-6 py-3 font-bold ' + (mode === m ? 'bg-cldf-blue text-white' : 'bg-white text-cldf-blue')} onClick={() => { setMode(m) }}>{m === 'evento' ? 'Evento' : 'Jornada'}</button>)}</nav>
+        {mode === 'evento' && <button className="mb-5 rounded-xl bg-cldf-blue p-4 font-bold text-white" onClick={() => setNewTurma(!newTurma)}>Nova Turma / Vincular Quiz</button>}
+        {mode === 'evento' && newTurma && <form className="mb-5 space-y-3 rounded-2xl bg-white p-5" onSubmit={async e => { e.preventDefault(); const form = e.currentTarget; const data = Object.fromEntries(new FormData(form)); setBusy(true); setError(''); try { const created = await request<{id: string}>('/api/quizzes/' + linkQuiz + '/turmas', data); setCreatedId(created.id); setRevision(v => v + 1); load(); setMode('evento'); setNewTurma(false) } catch(e) { setError((e as Error).message) } finally { setBusy(false) } }}><label className="block">Quiz<select aria-label="Quiz" required className="block w-full rounded-xl border p-3" value={linkQuiz} onChange={e => setLinkQuiz(e.target.value)}><option value="">Escolha qualquer quiz</option>{quizzes.filter(q => !q.archivedAt).map(q => <option key={q.id} value={q.id}>{q.title} ({q.modo})</option>)}</select></label><label className="block">Nome da turma/palestra<input className="block w-full rounded-xl border p-3" name="name" required maxLength={100} /></label><button disabled={busy} className={button}>Criar turma</button></form>}
         {error && <p role="alert">{error}</p>}
         <div className="space-y-5">
-          {quizzes.map((q, i) => (
-            <QuizCard key={q.id} quiz={q} index={i} reload={load} />
-          ))}
+          {quizzes.filter(q => mode === 'jornada' ? q.modo === 'jornada' : q.modo === 'evento' || q.turmasCount > 0).map((q, i) => <QuizAccordion key={q.id + mode + revision} title={q.title} theme={q.theme} badge={mode === 'evento' ? `${q.turmasCount} ${q.turmasCount === 1 ? 'turma' : 'turmas'}` : `${q.journeyCount} participações`} initialOpen={mode === 'evento' && q.id === linkQuiz && !!createdId}><QuizCard quiz={q} index={i} reload={load} journey={mode === 'jornada'} onNewTurma={() => {setLinkQuiz(q.id);setNewTurma(true); window.scrollTo({top:0,behavior:'smooth'})}} initialTurma={q.id === linkQuiz ? createdId : undefined} /></QuizAccordion>)}
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

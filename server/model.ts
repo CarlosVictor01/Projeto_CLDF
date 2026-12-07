@@ -7,6 +7,7 @@ export type Question = {
   explanation: string
 }
 export type Quiz = {
+  modo: "evento" | "jornada"
   id: string
   title: string
   theme: string
@@ -40,7 +41,8 @@ export type Participation = {
   id: string
   participantId: string
   quizId: string
-  turmaId: string
+  snapshot?: Quiz
+  turmaId: string | null
   name: string
   enrolledAt: string | null
   startedAt: string | null

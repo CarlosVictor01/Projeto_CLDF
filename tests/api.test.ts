@@ -54,6 +54,49 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
       "POST",
       201,
     )
+    assert.equal(quiz.modo, 'evento')
+    const journey = await call('/quizzes', { title: 'Jornada aberta', modo: 'jornada', questions: [{ text: 'A?', options: ['A', 'B'], correct: 0 }] }, 'admin', 'POST', 201)
+    await call('/auth/register', { name: 'Jornada pessoa', email: 'journey@example.com', password: 'senha123' }, 'journey')
+    const available = (await call('/me', undefined, 'journey')).available
+    assert.ok(available.some((q: {id: string}) => q.id === journey.id))
+    assert.ok(!available.some((q: {id: string}) => q.id === quiz.id))
+    await call(`/jornada/${quiz.id}/inscricao`, {}, 'journey', 'POST', 400)
+    const jp = await call(`/jornada/${journey.id}/inscricao`, {}, 'journey')
+    assert.equal(jp.turmaId, null)
+    assert.equal(jp.snapshot, undefined)
+    assert.equal(jp.questions[0].correct, undefined)
+    const jt = await call(`/quizzes/${journey.id}/turmas`, { name: 'Evento de Jornada' }, 'admin', 'POST', 201)
+    const ep = await call(`/acesso/${jt.code}/inscricao`, {}, 'journey')
+    await call(`/participacoes/${ep.id}/respostas/${ep.questions[0].id}`, {selected: 0}, 'journey', 'PUT')
+    await call(`/participacoes/${ep.id}/conclusao`, {}, 'journey')
+    await call(`/participacoes/${jp.id}/respostas/${jp.questions[0].id}`, {selected: 0}, 'journey', 'PUT')
+    await call(`/participacoes/${jp.id}/conclusao`, {}, 'journey', 'POST', 409)
+    assert.equal((await call(`/jornada/${journey.id}/inscricao`, {}, 'journey')).id, ep.id)
+    assert.equal((await call('/me', undefined, 'journey')).xp, 16)
+    assert.equal((await call('/me', undefined, 'journey')).available.find((q: {id: string}) => q.id === journey.id).status, 'completed')
+    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 0)
+    assert.equal((await call(`/turmas/${jt.id}/ranking`)).length, 1)
+    await call('/auth/register', {name: 'Resposta livre', email: 'free@example.com', password: 'senha123'}, 'free')
+    const free = await call(`/jornada/${journey.id}/inscricao`, {}, 'free')
+    await call(`/participacoes/${free.id}/respostas/${free.questions[0].id}`, {selected: 0}, 'free', 'PUT')
+    await call(`/participacoes/${free.id}/conclusao`, {}, 'free')
+    assert.equal((await call('/me', undefined, 'free')).xp, 16)
+    assert.equal((await call('/me', undefined, 'free')).history[0].snapshot, undefined)
+    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 1)
+    assert.equal((await call(`/turmas/${jt.id}/ranking`)).length, 1)
+    const filters = `?modo=evento&quizId=${journey.id}&turmaId=${jt.id}`
+    const preview = await call('/relatorios' + filters)
+    assert.equal(preview.rows.length, 1)
+    assert.equal(preview.rows[0].turmaId, jt.id)
+    const general = await call(`/relatorios?modo=jornada&quizId=${journey.id}`)
+    assert.ok(general.rows.every((r: {turmaId: string | null}) => r.turmaId === null))
+    await call(`/relatorios?modo=jornada&turmaId=${jt.id}`, undefined, 'admin', 'GET', 400)
+    const csvFiltered = await fetch(base + '/api/relatorios' + filters + '&formato=csv', {headers:{Cookie:cookies.admin}})
+    const csvText = await csvFiltered.text()
+    assert.ok(csvText.includes('Evento de Jornada'))
+    assert.ok(!csvText.includes('Resposta livre'))
+    const pdfFiltered = await fetch(base + '/api/relatorios' + filters + '&formato=pdf', {headers:{Cookie:cookies.admin}})
+    assert.equal(Buffer.from(await pdfFiltered.arrayBuffer()).subarray(0,4).toString(), '%PDF')
     const t1 = await call(
       `/quizzes/${quiz.id}/turmas`,
       { name: "Turma A" },
@@ -197,6 +240,12 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
     const multiBytes = Buffer.from(await multi.arrayBuffer())
     assert.ok((multiBytes.toString('latin1').match(/\/Type \/Page\b/g) || []).length > 1)
     writeFileSync(resolve('.cache/report-multi-test.pdf'), multiBytes)
+    await call(`/turmas/${t2.id}`, {name:'Turma renomeada'}, 'admin', 'PATCH')
+    assert.equal((await call(`/turmas/${t2.id}`)).turma.name, 'Turma renomeada')
+    await call(`/turmas/${t2.id}`, undefined, 'admin', 'DELETE')
+    assert.ok(!new Store(dir).read().respostas.some(r => r.turmaId === t2.id))
+    assert.ok(new Store(dir).read().respostas.some(r => r.turmaId === t1.id))
+
   } finally {
     server.closeAllConnections()
     await new Promise<void>((r) => server.close(() => r()))
@@ -246,6 +295,7 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
     first.turmas.find((t) => t.id === "link-antigo")?.code,
     "link-antigo",
   )
+  assert.equal(first.quizzes.find(q => q.id === 'antigo')?.modo, 'jornada')
   assert.equal(first.participantes[0].hash, "hash-preservado")
   const p = first.respostas.find((p) => p.participantId === "u1")!
   assert.equal(p.xp, 16)
@@ -267,4 +317,13 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
     ),
     [1, 1, 3],
   )
+})
+
+
+test('Editor aceita duas alternativas preenchidas e ignora slots vazios', async () => {
+  const {quizPayload} = await import('../src/features/admin/quizValidation')
+  const q = {id: 1, text: 'Pergunta', explanation: '', correctOptionId: 0, options: [{id:0,text:'Correta'},{id:1,text:'Outra'},{id:2,text:''},{id:3,text:''}]}
+  assert.deepEqual(quizPayload('Quiz', [q])[0], {text:'Pergunta', explanation:'', correct:0, options:['Correta','Outra']})
+  assert.throws(() => quizPayload('Quiz',[{...q,correctOptionId:null}]), /Marque/)
+  assert.throws(() => quizPayload('Quiz',[{...q,options:[{id:0,text:'Uma'}]}]), /duas/)
 })

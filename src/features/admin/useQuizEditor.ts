@@ -1,3 +1,4 @@
+import { quizPayload, readQuizForm } from "./quizValidation"
 import { request } from "../quiz/api"
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router"
@@ -30,6 +31,7 @@ function createQuestion(): Question {
 
 export function useQuizEditor() {
   const { id } = useParams()
+  const [modo, setModo] = useState<"evento" | "jornada">("evento")
   const [version, setVersion] = useState(1)
   const [theme, setTheme] = useState("Conhecendo o Parlamento")
   const [description, setDescription] = useState("")
@@ -47,6 +49,7 @@ export function useQuizEditor() {
   useEffect(() => {
     if (!id) return
     request<{
+      modo: "evento" | "jornada"
       title: string
       theme: string
       description: string
@@ -54,6 +57,7 @@ export function useQuizEditor() {
       questions: { text: string; options: string[]; correct: number; explanation: string }[]
     }>("/api/quizzes/" + id)
       .then((q) => {
+        setModo((q.modo || "jornada").toLowerCase().trim() === "evento" ? "evento" : "jornada")
         setTitle(q.title)
         setTheme(q.theme)
         setDescription(q.description)
@@ -75,18 +79,10 @@ export function useQuizEditor() {
       .finally(() => setLoading(false))
   }, [id])
 
-  const isComplete = useMemo(
-    () =>
-      title.trim().length > 0 &&
-      questions.every(
-        (question) =>
-          question.text.trim().length > 0 &&
-          question.options.length >= 2 &&
-          question.options.every((option) => option.text.trim().length > 0) &&
-          question.correctOptionId !== null,
-      ),
-    [questions, title],
-  )
+  const validation = useMemo(() => { try { return {payload: quizPayload(title, questions), message: ''} } catch(e) { return {payload: null, message: (e as Error).message} } }, [title, questions])
+  const isComplete = validation.payload !== null
+  const feedback = error || (attemptedSave ? validation.message : '')
+  useEffect(() => { setError('') }, [title, questions, modo, theme, description])
 
   const updateQuestion = (questionId: number, text: string) => {
     setSaved(false)
@@ -174,26 +170,25 @@ export function useQuizEditor() {
     )
   }
 
-  const saveQuiz = async () => {
+  const saveQuiz = async (data: FormData) => {
+    if (saving || saved || loading) return
+    const submitted = readQuizForm(data, questions)
+    setTitle(submitted.title)
+    setQuestions(submitted.questions)
     setAttemptedSave(true)
-    if (!isComplete) {
+    let payload: ReturnType<typeof quizPayload>
+    try { payload = quizPayload(submitted.title, submitted.questions) } catch {
+      setError("")
       setSaved(false)
       window.scrollTo({ top: 0, behavior: "smooth" })
       return
     }
-    if (saving || saved) return
     setSaving(true)
     setError("")
     try {
-      const payload = questions.map((q) => ({
-        text: q.text,
-        explanation: q.explanation,
-        options: q.options.map((o) => o.text),
-        correct: q.options.findIndex((o) => o.id === q.correctOptionId),
-      }))
       const quiz = await request<{ id: string; version: number }>(
         "/api/quizzes" + (id ? "/" + id : ""),
-        { title, theme, description, version, questions: payload },
+        { title: submitted.title.trim(), modo, theme: theme.trim(), description: description.trim(), version, questions: payload },
         id ? "PATCH" : "POST",
       )
       setVersion(quiz.version)
@@ -208,6 +203,7 @@ export function useQuizEditor() {
   }
 
   return {
+    modo, setModo,
     editing: !!id,
     theme,
     setTheme,
@@ -219,7 +215,7 @@ export function useQuizEditor() {
     questions,
     savedId,
     saving,
-    error,
+    error: feedback,
     attemptedSave,
     saved,
     setSaved,

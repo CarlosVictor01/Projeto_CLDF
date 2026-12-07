@@ -1,12 +1,12 @@
-import { routes } from "@/routes"
+import { Header } from "../../components/Header"
+import { QuizHelp } from "./QuizHelp"
 import { useQuizEditor } from "./useQuizEditor"
-import { ArrowLeftIcon, PlusIcon, TrashIcon, CheckIcon } from "./icons"
-import { Link, useNavigate } from "react-router"
+import { PlusIcon, TrashIcon, CheckIcon } from "./icons"
+import { Link } from "react-router"
 
 export default function CriarQuiz() {
-  const navigate = useNavigate()
   const {
-    title,
+    title, modo, setModo,
     editing,
     theme,
     setTheme,
@@ -33,44 +33,15 @@ export default function CriarQuiz() {
   } = useQuizEditor()
   return (
     <div className="min-h-screen bg-cldf-bg pb-28 font-body text-slate-900">
-      <header className="bg-gradient-to-br from-cldf-blue-dark to-cldf-blue-mid text-white shadow-lg">
-        <div className="mx-auto max-w-3xl px-5 pb-8 pt-5">
-          <div className="mb-8 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => navigate(routes.admin)}
-              className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2 font-display text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-cldf-gold"
-            >
-              <ArrowLeftIcon />
-              Voltar
-            </button>
-            <div className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 font-display text-xs font-extrabold tracking-wider text-white/80">
-              ÁREA ADMINISTRATIVA
-            </div>
-          </div>
+      <Header role="admin" />
 
-          <div className="max-w-xl">
-            <p className="mb-2 font-display text-sm font-extrabold uppercase tracking-widest text-amber-300">
-              Conteúdo educativo
-            </p>
-            <h1 className="m-0 font-display text-3xl font-black leading-tight">
-              {editing ? "Editar quiz" : "Criar novo quiz"}
-            </h1>
-            <p className="mb-0 mt-2 max-w-lg text-sm font-medium leading-relaxed text-white/70">
-              Organize perguntas e respostas para ampliar as trilhas de
-              aprendizagem sobre cidadania.
-            </p>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto -mt-3 max-w-3xl px-5 pb-8">
+      <main className="mx-auto max-w-3xl px-5 py-8">
+        <div className="mb-6"><p className="font-display text-sm font-extrabold uppercase tracking-widest text-cldf-blue">Conteúdo educativo</p><h1 className="mt-2 font-display text-3xl font-black text-slate-900">{editing ? 'Editar quiz' : 'Criar novo quiz'}</h1><p className="mt-2 text-sm text-slate-600">Organize perguntas e respostas para ampliar as trilhas de aprendizagem sobre cidadania.</p></div>
         {error && (
-          <p role="alert" className="mb-4 text-red-700">
-            {error}
-          </p>
+          <div role="alert" className="mb-4 flex gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800"><span aria-hidden="true">⚠</span><span>{error}</span></div>
         )}
-        <fieldset disabled={saving || loading}>
+        <form id="quiz-editor" noValidate onSubmit={event => { event.preventDefault(); void saveQuiz(new FormData(event.currentTarget)) }}>
+        <fieldset className="min-w-0" disabled={saving || loading}>
           {saved && (
             <div
               className="mb-4 flex items-start gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm"
@@ -94,15 +65,7 @@ export default function CriarQuiz() {
             </div>
           )}
 
-          {attemptedSave && !isComplete && (
-            <div
-              className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900"
-              role="alert"
-            >
-              Preencha o título, todas as perguntas e opções, e marque uma
-              resposta correta em cada questão.
-            </div>
-          )}
+          <QuizHelp />
 
           <section className="mb-5 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
@@ -119,7 +82,8 @@ export default function CriarQuiz() {
               </span>
             </div>
 
-            <label className="mb-4 block">
+            <label className="mb-4 block font-bold">Modo<select className="mt-2 w-full rounded-xl border p-3" value={modo} onChange={e => { setModo(e.target.value as 'evento' | 'jornada'); setSaved(false) }}><option value="evento">Evento — acesso por turma/QR Code</option><option value="jornada">Jornada — disponível para todos</option></select></label>
+          <label className="mb-4 block">
               Tema
               <input
                 list="temas"
@@ -163,6 +127,7 @@ export default function CriarQuiz() {
             </label>
             <input
               id="quiz-title"
+              name="title"
               value={title}
               maxLength={80}
               onChange={(event) => {
@@ -202,7 +167,7 @@ export default function CriarQuiz() {
               const questionIncomplete =
                 attemptedSave &&
                 (!question.text.trim() ||
-                  question.options.some((option) => !option.text.trim()) ||
+                  question.options.filter((option) => option.text.trim()).length < 2 ||
                   question.correctOptionId === null)
 
               return (
@@ -222,7 +187,7 @@ export default function CriarQuiz() {
                           Questão {questionIndex + 1}
                         </p>
                         <p className="m-0 text-xs font-semibold text-slate-400">
-                          Escolha uma resposta correta
+                          Escreva as opções de resposta e marque somente UMA como correta
                         </p>
                       </div>
                     </div>
@@ -247,6 +212,7 @@ export default function CriarQuiz() {
                     </label>
                     <textarea
                       id={`question-${question.id}`}
+                      name={`question-${question.id}`}
                       value={question.text}
                       onChange={(event) =>
                         updateQuestion(question.id, event.target.value)
@@ -260,17 +226,18 @@ export default function CriarQuiz() {
                       }`}
                     />
 
-                    <label className="mt-4 block font-bold">Explicação (opcional)<textarea className="mt-2 w-full rounded-xl border p-3 font-normal" maxLength={4000} value={question.explanation} onChange={e => updateExplanation(question.id, e.target.value)} /></label>
-                    <fieldset className="mt-5">
-                      <legend className="mb-3 flex w-full items-center justify-between">
+                    <label className="mt-4 block font-bold">Explicação (opcional)<textarea className="mt-2 w-full rounded-xl border p-3 font-normal" name={`explanation-${question.id}`} maxLength={4000} value={question.explanation} onChange={e => updateExplanation(question.id, e.target.value)} /></label>
+                    <fieldset className="mt-5 min-w-0">
+                      <legend className="mb-3 flex w-full flex-wrap items-center justify-between gap-2">
                         <span className="font-display text-sm font-extrabold text-slate-700">
                           Opções de resposta
                         </span>
                         <span className="text-xs font-semibold text-slate-400">
-                          Marque a correta
+                          Apenas 1 correta
                         </span>
                       </legend>
 
+                      <p className="mb-3 text-sm text-slate-600">Preencha os textos de pelo menos duas opções: uma correta e uma incorreta. O círculo seleciona apenas a resposta correta.</p>
                       <div className="flex flex-col gap-2.5">
                         {question.options.map((option, optionIndex) => {
                           const selected =
@@ -288,6 +255,7 @@ export default function CriarQuiz() {
                                 <input
                                   type="radio"
                                   name={`correct-${question.id}`}
+                                  value={option.id}
                                   checked={selected}
                                   onChange={() =>
                                     selectCorrectOption(question.id, option.id)
@@ -305,6 +273,7 @@ export default function CriarQuiz() {
                               </label>
                               <input
                                 aria-label={`Questão ${questionIndex + 1}, alternativa ${optionIndex + 1}`}
+                                name={`option-${question.id}-${option.id}`}
                                 value={option.text}
                                 onChange={(event) =>
                                   updateOption(
@@ -313,7 +282,7 @@ export default function CriarQuiz() {
                                     event.target.value,
                                   )
                                 }
-                                placeholder={`Opção ${String.fromCharCode(65 + optionIndex)}`}
+                                placeholder={`Texto da opção ${String.fromCharCode(65 + optionIndex)}`}
                                 className="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 font-display text-sm font-bold text-slate-700 outline-none placeholder:font-medium placeholder:text-slate-400"
                               />
                               {question.options.length > 2 && (
@@ -332,12 +301,6 @@ export default function CriarQuiz() {
                           )
                         })}
                       </div>
-
-                      {question.correctOptionId === null && attemptedSave && (
-                        <p className="mb-0 mt-2 text-xs font-bold text-red-600">
-                          Selecione a resposta correta.
-                        </p>
-                      )}
 
                       <button
                         type="button"
@@ -364,6 +327,7 @@ export default function CriarQuiz() {
             Adicionar nova pergunta
           </button>
         </fieldset>
+        </form>
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-blue-100 bg-white/95 px-5 py-4 shadow-2xl backdrop-blur">
@@ -377,8 +341,8 @@ export default function CriarQuiz() {
             </p>
           </div>
           <button
-            type="button"
-            onClick={saveQuiz}
+            type="submit"
+            form="quiz-editor"
             disabled={saving || saved || loading}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cldf-blue to-cldf-blue-mid px-6 py-3.5 font-display text-base font-black text-white shadow-lg transition hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-blue-200 sm:w-auto"
           >

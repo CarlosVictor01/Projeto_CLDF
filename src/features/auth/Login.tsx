@@ -32,7 +32,7 @@ export function Logout({ role }: { role: Role }) {
       navigate(loginPath(role), { replace: true })
     } catch { setError('Falha ao sair. Tente novamente.') }
   }
-  return <span><button className="rounded-lg border px-3 py-1 font-bold" onClick={leave}>Sair</button>{error && <span role="alert">{error}</span>}</span>
+  return <span><button className="cursor-pointer rounded-lg border px-3 py-2 text-sm font-bold transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-current" onClick={leave}>Sair</button>{error && <span role="alert">{error}</span>}</span>
 }
 
 export default function Login({ admin = false }: { admin?: boolean }) {

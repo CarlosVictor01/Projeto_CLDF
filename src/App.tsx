@@ -43,6 +43,7 @@ const router = createRouter([
       </main>
     ),
   },
+  { path: "/jornada/:id", Component: Participar, loader: async args => { await participant(args); return request<PublishedQuiz>("/api/jornada/" + args.params.id + "/inscricao", {}) } },
   { path: routes.inicio, loader: participant, element: <ParticipantHome /> },
   {
     path: routes.jornada,

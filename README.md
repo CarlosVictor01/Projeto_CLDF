@@ -1,5 +1,9 @@
 # CLDF — Quizzes gamificados
 
+## Carga dos quizzes oficiais
+
+Com a API parada, execute `pnpm.cmd seed:oficiais` para carregar Conhecendo o Parlamento, Nosso Parlamento, Cidadania em Movimento, Projeto Polis e Projeto Interação. O comando usa `DATA_DIR` (padrão `./data`), adapta o conteúdo para o modelo atual e mantém todos em modo Jornada. Reexecuções não duplicam títulos nem incrementam versões quando o conteúdo já é igual. Títulos existentes preservam seus IDs; alterações incrementam a versão do modelo sem modificar snapshots de turmas ou participações. A pontuação continua em 16 XP por acerto, definida pela API.
+
 Plataforma React + TypeScript + Tailwind CSS, com API Node.js/Express e persistência JSON no servidor. Quizzes são modelos reutilizáveis; cada turma possui um link, perguntas congeladas na versão aplicada e ranking próprio.
 
 ## Executar no VS Code
@@ -39,7 +43,7 @@ Administrador: http://localhost:8443/admin/login — usuário `admin`, senha ini
 3. Clique em **Gerar QR Code**. Copie o link ou baixe o SVG para projetar/imprimir. Para celulares na mesma rede, substitua `localhost` no endereço por seu IP de rede (o Vite mostra esse endereço). A rede/firewall precisa permitir o acesso à porta do frontend.
 4. Abra o link em outro navegador, janela anônima ou celular. Cadastre o participante. O login preserva o destino da turma. Confirme cada resposta; ao final, clique em **Concluir quiz**.
 5. O painel **Inscritos e ranking** atualiza a cada 5 segundos. Cada participante possui uma participação oficial por turma. Reabrir o link retoma a participação ou mostra o resultado salvo.
-6. Exporte CSV/PDF da turma ou abra **Relatório consolidado do quiz**. Registros demonstrativos são excluídos. Para usar o mesmo quiz em outra palestra, crie outra turma.
+6. Na **Central do administrador → Ações rápidas → Relatórios**, combine Modo, Quiz e Turma/Sessão e exporte CSV ou PDF. Os filtros usam o contexto da participação, não o modo original do quiz: respostas de um quiz da Jornada via turma entram em Evento. Registros demonstrativos são excluídos.
 
 É necessário sair do participante para entrar como administrador no mesmo navegador. Para acompanhamento simultâneo, use perfis/janelas anônimas separados.
 
@@ -150,3 +154,21 @@ pnpm test
 ```
 
 Os testes usam diretórios isolados em `.cache`, sem alterar os dados reais. Cobrem autorização, inscrições concorrentes, retomada, bloqueio de respostas, snapshots, turmas isoladas, XP idempotente, CSV/PDF, migração e fallback SPA. `tests/browser.mjs` é uma verificação opcional com Playwright/Edge: inicie o sistema com DATA_DIR de teste, informe TEST_URL e PLAYWRIGHT_PATH e execute `node tests/browser.mjs`.
+
+## Modos Evento e Jornada
+
+O editor permite classificar o quiz como Evento ou Jornada. Registros antigos sem `modo` assumem Jornada na leitura; valores são normalizados com `toLowerCase().trim()`. Somente quizzes de Jornada aparecem na página geral do participante. Qualquer quiz ativo pode ser vinculado a uma turma pelo botão **Nova Turma / Vincular Quiz**.
+
+A aba Evento agrupa quizzes e turmas em acordeões. A aba Jornada apresenta participações gerais e ranking exclusivo de respostas com `turmaId: null`. A vinculação de turmas ocorre exclusivamente na aba Evento. Exportações ficam centralizadas em Ações rápidas; ambos os formatos aplicam os mesmos filtros no servidor.
+
+`POST /api/jornada/:quizId/inscricao` inicia/retoma uma participação livre com snapshot do conteúdo. `GET /api/jornada/:quizId/ranking` é exclusivo do administrador. Se o participante já concluiu o quiz em uma turma, a Jornada mostra Concluído e abre esse resultado, sem nova tentativa ou XP. Uma tentativa livre aberta antes de concluir o evento também não pode ser concluída novamente. Participações de eventos diferentes continuam independentes.
+
+## Administração e validação
+
+`GET /api/relatorios?modo=todos|evento|jornada&quizId=...&turmaId=...&formato=csv|pdf|json` usa uma única seleção de registros para prévia e exportações. IDs vazios significam Todos. Turma incompatível com quiz ou modo Jornada retorna erro 400. Médias consideram somente conclusões.
+
+O editor exige título, enunciado, pelo menos duas alternativas preenchidas e uma correta dentre elas. Slots vazios de alternativas, descrição e explicação são opcionais. A alternativa de índice zero é válida. O formulário informa a questão que precisa de correção.
+
+Turmas podem ser renomeadas/excluídas na aba Evento; excluir exige confirmação e remove as respostas daquela turma. A gravação em mais de um JSON usa um registro de transação recuperado na inicialização após interrupções.
+
+Na limpeza de dezembro de 2026, o quiz Teste e seus vínculos foram removidos dos dados ativos, assim como as turmas automáticas Jornada e a turma demonstrativa. Respostas legítimas das antigas turmas Jornada foram preservadas com turmaId nulo e snapshot. Novas instalações não criam essas turmas fictícias.

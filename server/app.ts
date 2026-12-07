@@ -1,3 +1,4 @@
+import { filteredReport } from './reportFilters'
 import express, {
   type Request,
   type Response,
@@ -31,13 +32,14 @@ function find<T extends { id: string }>(items: T[], id: string): T {
 }
 function inputQuiz(
   body: Record<string, unknown>,
-): Pick<Quiz, "title" | "theme" | "description" | "questions"> {
+): Pick<Quiz, "title" | "theme" | "description" | "questions" | "modo"> {
   check(
     Array.isArray(body.questions) &&
       body.questions.length > 0 &&
       body.questions.length <= 100,
     "Inclua entre 1 e 100 perguntas.",
   )
+  check(body.modo === undefined || body.modo === "evento" || body.modo === "jornada", "Modo inválido.")
   const ids = new Set<string>()
   const questions: Question[] = body.questions.map((q) => {
     check(
@@ -65,8 +67,9 @@ function inputQuiz(
     }
   })
   return {
+    modo: body.modo === "jornada" ? "jornada" : "evento",
     title: text(body.title, 100),
-    theme: text(body.theme || body.title, 100),
+    theme: text(typeof body.theme === "string" && body.theme.trim() ? body.theme : body.title, 100),
     description: text(body.description || "", 4000, true),
     questions,
   }
@@ -76,10 +79,14 @@ function turmaByCode(state: State, code: string) {
   if (!turma) throw new RequestError(404, "Turma não encontrada.")
   return turma
 }
+function context(state: State, p: Participation) {
+  return p.turmaId ? find(state.turmas, p.turmaId) : { snapshot: p.snapshot || find(state.quizzes, p.quizId), name: "Jornada", status: "open" }
+}
 function view(state: State, p: Participation) {
-  const turma = find(state.turmas, p.turmaId)
+  const turma = context(state, p)
+  const { snapshot: _snapshot, ...safe } = p
   return {
-    ...p,
+    ...safe,
     title: turma.snapshot.title,
     turma: turma.name,
     closed: turma.status === "closed",
@@ -162,7 +169,7 @@ export function createApp(
       if (path[0] === "quizzes") {
         requireSession(req, "admin")
         if (path.length === 1 && method === "GET") {
-          res.json(state.quizzes.filter((q) => req.query.archived === 'true' || !q.archivedAt))
+          res.json(state.quizzes.filter((q) => req.query.archived === 'true' || !q.archivedAt).map(q => ({ ...q, turmasCount: state.turmas.filter(t => t.quizId === q.id).length, journeyCount: state.respostas.filter(p => p.quizId === q.id && p.turmaId === null).length })))
           return
         }
         if (path.length === 1 && method === "POST") {
@@ -205,7 +212,7 @@ export function createApp(
         if (path.length === 2 && method === "DELETE") {
           const result = await store.change("quizzes", (s) => {
             const q = find(s.quizzes, quiz.id)
-            if (s.turmas.some((t) => t.quizId === q.id)) {
+            if (s.turmas.some((t) => t.quizId === q.id) || s.respostas.some(p => p.quizId === q.id)) {
               q.archivedAt = now()
               return { archived: true }
             }
@@ -222,6 +229,7 @@ export function createApp(
               .map(({ snapshot, ...t }) => ({
                 ...t,
                 quizVersion: snapshot.version,
+                participants: state.respostas.filter(p => p.turmaId === t.id).length,
               })),
           )
           return
@@ -258,7 +266,17 @@ export function createApp(
       }
       if (path[0] === "turmas") {
         requireSession(req, "admin")
+        if (path.length === 1 && method === 'GET') { res.json(state.turmas.map(({snapshot, ...t}) => t)); return }
         const turma = find(state.turmas, path[1])
+        if (method === 'DELETE' && path.length === 2) {
+          await store.changeMany(['turmas','respostas'], s => { s.turmas = s.turmas.filter(t => t.id !== turma.id); s.respostas = s.respostas.filter(p => p.turmaId !== turma.id) })
+          res.json({ok: true}); return
+        }
+        if (method === 'PATCH' && body.name !== undefined) {
+          const name = text(body.name, 100)
+          check(!body.date || !Number.isNaN(Date.parse(body.date)), 'Data inválida.')
+          res.json(await store.change('turmas', s => { const t = find(s.turmas, turma.id); t.name = name; if (body.date !== undefined) t.date = body.date ? new Date(body.date).toISOString() : null; return t })); return
+        }
         if (path.length === 2 && method === "PATCH") {
           check(
             body.status === "closed" || body.status === "open",
@@ -299,6 +317,27 @@ export function createApp(
                 },
           )
           return
+        }
+      }
+      if (path[0] === 'jornada') {
+        if (method === 'GET' && path[2] === 'ranking') {
+          requireSession(req, 'admin')
+          res.json(ranked(state.respostas.filter(p => p.quizId === path[1] && p.turmaId === null && !p.demo)))
+          return
+        }
+        const user = requireSession(req, 'participante')
+        if (method === 'POST' && path[2] === 'inscricao') {
+          const p = await store.change('respostas', s => {
+            const q = find(s.quizzes, path[1])
+            check((q.modo || 'jornada').toLowerCase().trim() === 'jornada' && !q.archivedAt, 'Quiz indisponível na Jornada.')
+            const completed = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.status === 'completed' && !p.demo)
+            if (completed) return completed
+            const previous = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.turmaId === null)
+            if (previous) return previous
+            const p: Participation = { id: randomUUID(), participantId: user.id, quizId: q.id, turmaId: null, snapshot: structuredClone(q), name: find(s.participantes, user.id).name, enrolledAt: now(), startedAt: null, completedAt: null, status: 'enrolled', answers: [], correct: 0, total: q.questions.length, xp: 0, demo: false }
+            s.respostas.push(p); return p
+          })
+          res.json(view(store.read(), p)); return
         }
       }
       if (path[0] === "acesso") {
@@ -359,7 +398,7 @@ export function createApp(
         if (method === "PUT" && path[2] === "respostas") {
           const p = await store.change("respostas", (s) => {
             const p = own(s)
-            const t = find(s.turmas, p.turmaId)
+            const t = context(s, p)
             const q = find(t.snapshot.questions, path[3])
             check(
               Number.isInteger(body.selected) &&
@@ -400,13 +439,14 @@ export function createApp(
             const p = own(s)
             if (p.status === "completed") return p
             check(
-              find(s.turmas, p.turmaId).status === "open",
+              context(s, p).status === "open",
               "Esta turma está encerrada.",
             )
             check(
               p.answers.length === p.total,
               "Responda a todas as perguntas.",
             )
+            if (p.turmaId === null && s.respostas.some(other => other.id !== p.id && other.participantId === p.participantId && other.quizId === p.quizId && other.status === "completed" && !other.demo)) throw new RequestError(409, "Quiz já concluído em um evento. Consulte seu progresso.")
             p.status = "completed"
             p.completedAt = now()
             p.xp = p.correct * 16
@@ -432,7 +472,7 @@ export function createApp(
         ]
         const levelIndex = levels.filter((l) => xp >= l.min).length - 1
         const themes = new Set(
-          done.map((p) => find(state.turmas, p.turmaId).snapshot.theme),
+          done.map((p) => context(state, p).snapshot.theme),
         )
         res.json({
           name: account.name,
@@ -449,28 +489,25 @@ export function createApp(
             },
             { name: "Três temas explorados", unlocked: themes.size >= 3 },
           ],
-          history: history.map((p) => ({
+          history: history.map(({ snapshot: _snapshot, ...p }) => ({
             ...p,
-            title: find(state.turmas, p.turmaId).snapshot.title,
-            turma: find(state.turmas, p.turmaId).name,
+            title: context(state, p).snapshot.title,
+            turma: context(state, p).name,
           })),
-          available: state.turmas
-            .filter(
-              (t) =>
-                t.status === "open" &&
-                !t.demo &&
-                !state.quizzes.find((q) => q.id === t.quizId)?.archivedAt,
-            )
-            .map((t) => ({
-              id: t.id,
-              code: t.code,
-              name: t.name,
-              title: t.snapshot.title,
-              theme: t.snapshot.theme,
-              status:
-                history.find((p) => p.turmaId === t.id)?.status || "available",
-            })),
+          available: state.quizzes.filter(q => (q.modo || 'jornada').toLowerCase().trim() === 'jornada' && !q.archivedAt).map(q => ({
+            id: q.id, code: q.id, title: q.title, theme: q.theme, name: 'Jornada',
+            status: history.some(p => p.quizId === q.id && p.status === 'completed' && !p.demo) ? 'completed' : history.find(p => p.quizId === q.id && p.turmaId === null)?.status || 'available',
+          })),
         })
+        return
+      }
+      if (path[0] === 'relatorios' && path.length === 1 && method === 'GET') {
+        requireSession(req, 'admin')
+        const report = filteredReport(state, { modo: String(req.query.modo || 'todos'), quizId: String(req.query.quizId || ''), turmaId: String(req.query.turmaId || '') })
+        const format = String(req.query.formato || 'json')
+        check(['json','csv','pdf'].includes(format), 'Formato inválido.')
+        if (format === 'json') res.json(report)
+        else exportReport(res, format, report.title, report.rows)
         return
       }
       if (path[0] === "relatorios" && method === "GET") {
@@ -498,7 +535,7 @@ export function createApp(
           title,
           ranked(items).map((p) => ({
             ...p,
-            turma: find(state.turmas, p.turmaId).name,
+            turma: context(state, p).name,
           })),
         )
         return

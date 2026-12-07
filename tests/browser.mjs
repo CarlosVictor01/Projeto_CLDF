@@ -10,6 +10,7 @@ const participantContext = await browser.newContext({
   viewport: { width: 390, height: 844 },
 })
 const errors = []
+const quizTitle = "Quiz navegador " + Date.now()
 try {
   const admin = await adminContext.newPage()
   admin.on("pageerror", (e) => errors.push(e.message))
@@ -20,29 +21,46 @@ try {
   await admin
     .getByRole("heading", { name: "Central do administrador", exact: true })
     .waitFor()
+  assert.equal(await admin.getByText('Como funciona', {exact:true}).count(), 0)
+  assert.equal(await admin.getByText('Editor de quizzes disponível e pronto para uso.', {exact:true}).count(), 0)
+  await admin.screenshot({path:'.cache/admin-central-refined.png', fullPage:true})
   await admin.goto(base + "/admin/quizzes/novo")
-  await admin.getByLabel("Título do quiz").fill("Quiz navegador")
+  await admin.getByRole('heading', {name:'Como funciona',exact:true}).waitFor()
+  await admin.getByRole('button', {name:'Salvar quiz',exact:true}).click()
+  await admin.getByRole('alert').waitFor()
+  await admin.getByLabel("Título do quiz").fill(quizTitle)
   await admin.getByLabel("Enunciado").fill("Qual alternativa está correta?")
-  for (const [i, letter] of ["A", "B", "C", "D"].entries())
+  for (const [i, letter] of ["A", "B"].entries())
     await admin
-      .getByPlaceholder("Opção " + letter, { exact: true })
+      .getByPlaceholder("Texto da opção " + letter, { exact: true })
       .fill("Alternativa " + (i + 1))
   await admin.getByLabel("Marcar opção 1 como correta").locator("..").click()
+  assert.equal(await admin.getByRole('alert').count(), 0)
   await admin.getByRole("button", { name: "Salvar quiz", exact: true }).click()
   await admin.getByText("Quiz salvo com sucesso", { exact: true }).waitFor()
+  const savedQuizzes = await (await adminContext.request.get(base + '/api/quizzes')).json()
+  const savedQuiz = savedQuizzes.find(q => q.title === quizTitle)
+  assert.equal(savedQuiz.questions[0].correct, 0)
+  assert.deepEqual(savedQuiz.questions[0].options, ['Alternativa 1', 'Alternativa 2'])
+  if(process.env.TEST_DATA_DIR) {
+    const {readFileSync} = await import('node:fs')
+    const stored = JSON.parse(readFileSync(process.env.TEST_DATA_DIR + '/quizzes.json', 'utf8'))
+    assert.equal(stored.items.find(q => q.id === savedQuiz.id).questions[0].correct, 0)
+  }
   await admin
     .getByRole("link", { name: "Gerenciar turmas e gerar QR Code" })
     .click()
   const card = admin
     .locator("article")
     .filter({
-      has: admin.getByRole("heading", { name: "Quiz navegador", exact: true }),
+      has: admin.getByRole("heading", { name: quizTitle, exact: true }),
     })
     .last()
-  await card.getByText("Criar nova turma", { exact: true }).click()
-  await card.getByLabel("Nome da turma").fill("Turma navegador")
-  await card.getByRole("button", { name: "Criar turma e QR Code" }).click()
-  await card.getByRole("button", { name: "Baixar QR Code" }).waitFor()
+  await admin.getByRole('button', {name: 'Nova Turma / Vincular Quiz'}).click()
+  await admin.getByLabel('Quiz', {exact: true}).selectOption({label: quizTitle + ' (evento)'})
+  await admin.getByLabel('Nome da turma/palestra').fill('Turma navegador')
+  await admin.getByRole('button', {name: 'Criar turma', exact: true}).click()
+  await card.getByRole("button", { name: "Baixar QR Code", exact: true }).waitFor()
   const url = await card
     .locator("p")
     .filter({ hasText: /^http.*\/participar\// })
@@ -79,9 +97,23 @@ try {
     path: ".cache/participant-mobile.png",
     fullPage: true,
   })
-  await card.getByRole("button", { name: "Inscritos e ranking" }).click()
+  await card.getByRole("button", { name: "Ranking da turma" }).click()
   await card.getByRole("rowheader", { name: "Pessoa de teste" }).waitFor()
   await admin.screenshot({ path: ".cache/admin-ranking.png", fullPage: true })
+  await admin.goto(base + '/admin')
+  await admin.getByRole('button', {name:/Relatórios/}).click()
+  await admin.screenshot({path:'.cache/admin-reports-refined.png',fullPage:true})
+  await admin.getByLabel('Modo', {exact: true}).selectOption('jornada')
+  assert.equal(await admin.getByLabel('Turma / Sessão').isDisabled(), true)
+  const exportLink = await admin.getByRole('link', {name:'Exportar CSV'}).getAttribute('href')
+  assert.ok(exportLink.includes('modo=jornada'))
+  await admin.goto(base + '/admin/quizzes')
+  await admin.getByRole('button', {name:'Jornada',exact:true}).click()
+  assert.equal(await admin.getByRole('button', {name:'Nova Turma / Vincular Quiz'}).count(), 0)
+  await admin.locator('summary').first().click()
+  await admin.getByRole('heading', {name:'Ranking geral da Jornada'}).first().waitFor()
+  await admin.screenshot({path:'.cache/admin-journey-refined.png',fullPage:true})
+  assert.equal(await admin.getByRole('button', {name:'Criar nova turma'}).count(), 0)
   assert.deepEqual(errors, [])
   console.log(
     "UI OK: criação de quiz/turma, QR, cadastro, retomada, XP, ranking e mobile sem overflow.",

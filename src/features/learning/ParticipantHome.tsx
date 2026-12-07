@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
-import CLDFLogo from "../../components/CLDFLogo"
-import { Logout } from "../auth/Login"
+import { Header } from "../../components/Header"
 import { request } from "../quiz/api"
 import { BottomNav } from "./BottomNav"
 type Profile = {
@@ -46,21 +45,9 @@ export default function ParticipantHome({
   }, [page])
   return (
     <div className="min-h-screen bg-cldf-bg font-body text-slate-800">
-      <header className="bg-gradient-to-br from-cldf-blue-dark to-cldf-blue-mid p-5 text-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <CLDFLogo />
-          <Logout role="participante" />
-        </div>
-        <div className="mx-auto max-w-3xl py-6">
-          <p>Educação para a Cidadania</p>
-          <h1 className="font-display text-3xl font-black">
-            {page === "Início"
-              ? `Olá${profile ? ", " + profile.name : ""}!`
-              : page}
-          </h1>
-        </div>
-      </header>
+      <Header role="participante" />
       <main className="mx-auto max-w-3xl space-y-5 p-5">
+        <div className="py-3"><p className="text-sm font-semibold text-slate-600">Educação para a Cidadania</p><h1 className="mt-2 font-display text-3xl font-black text-slate-900">{page === 'Início' ? `Olá${profile ? ', ' + profile.name : ''}!` : page}</h1></div>
         {error && <p role="alert">{error}</p>}
         {!profile && !error && <p role="status">Carregando seu progresso…</p>}
         {profile && (
@@ -127,11 +114,11 @@ export default function ParticipantHome({
             {page !== "Progresso" && (
               <section>
                 <h2 className="mb-4 font-display text-xl font-black text-cldf-blue">
-                  Sua jornada · turmas disponíveis
+                  Sua jornada · quizzes disponíveis
                 </h2>
                 {!profile.available.length && (
                   <p>
-                    Nenhuma turma aberta. Acesse o QR Code fornecido pela
+                    Nenhum quiz aberto na Jornada. Acesse o QR Code fornecido pela
                     equipe.
                   </p>
                 )}
@@ -150,10 +137,10 @@ export default function ParticipantHome({
                       <p>{t.name}</p>
                       <Link
                         className="mt-4 block rounded-xl bg-cldf-blue p-3 text-center font-bold text-white"
-                        to={"/participar/" + t.code}
+                        to={"/jornada/" + t.code}
                       >
                         {t.status === "completed"
-                          ? "Ver resultado"
+                          ? "Concluído — ver resultado"
                           : t.status === "available"
                             ? "Participar"
                             : "Continuar"}

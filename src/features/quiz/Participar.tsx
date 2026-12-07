@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Link, useLoaderData } from "react-router"
 import { request } from "./api"
-import { Logout } from "../auth/Login"
+import { Header } from "../../components/Header"
 export type PublishedQuiz = {
   id: string
   title: string
@@ -51,12 +51,10 @@ export default function Participar() {
     }
   }
   return (
-    <main className="min-h-screen bg-cldf-bg p-4 font-body">
-      <div className="mx-auto max-w-xl">
-        <header className="mb-5 flex items-center justify-between gap-4 text-cldf-blue">
-          <Link to="/jornada">← Jornada</Link>
-          <Logout role="participante" />
-        </header>
+    <div className="min-h-screen bg-cldf-bg font-body">
+      <Header role="participante" />
+      <main className="mx-auto max-w-xl px-4 py-6">
+        <Link className="mb-5 inline-block font-bold text-cldf-blue" to="/jornada">← Jornada</Link>
         <section className="rounded-3xl bg-white p-6 shadow-lg">
           <p className="text-sm text-slate-600">{attempt.turma}</p>
           <h1 className="mb-4 font-display text-2xl font-black text-cldf-blue">
@@ -178,7 +176,7 @@ export default function Participar() {
             </p>
           )}
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

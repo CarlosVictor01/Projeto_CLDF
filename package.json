@@ -8,6 +8,7 @@
     "dev:api": "tsx watch server/index.ts",
     "start": "tsx server/production.ts",
     "test": "tsx --test tests/api.test.ts",
+    "seed:oficiais": "tsx server/seeds/applyOfficialQuizzes.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

@@ -22,7 +22,7 @@ export function ranked(items: Participation[]) {
     }
   })
 }
-export type ReportRow = ReturnType<typeof ranked>[number] & { turma: string }
+export type ReportRow = ReturnType<typeof ranked>[number] & { turma: string; quiz?: string }
 export function statistics(rows: Participation[]) {
   const done = rows.filter((p) => p.status === "completed")
   return {
@@ -61,6 +61,7 @@ export function exportReport(
       "Posição",
       "Participante",
       "Identificação",
+      "Quiz",
       "Turma",
       "Conclusão",
       "Acertos",
@@ -73,6 +74,7 @@ export function exportReport(
       r.position,
       r.name,
       r.participantId,
+      r.quiz || "",
       r.turma,
       r.status === "completed" ? date(r.completedAt) : "",
       r.status === "completed" ? r.correct : "",
@@ -149,7 +151,7 @@ export function exportReport(
     draw([
       String(r.position ?? "—"),
       r.name,
-      r.turma,
+      r.quiz ? r.quiz + " / " + r.turma : r.turma,
       r.status === "completed" ? date(r.completedAt) : "Pendente",
       r.status === "completed" ? `${r.correct}/${r.total}` : "—",
       r.percent === null ? "—" : `${r.percent}%`,

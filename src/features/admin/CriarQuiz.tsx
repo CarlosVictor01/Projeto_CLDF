@@ -87,6 +87,7 @@ export default function CriarQuiz() {
               Tema
               <input
                 list="temas"
+                placeholder="Ex.: Conhecendo o parlamento"
                 value={theme}
                 onChange={(e) => {
                   setTheme(e.target.value)
@@ -110,6 +111,7 @@ export default function CriarQuiz() {
             <label className="mb-4 block">
               Descrição
               <textarea
+                placeholder="Ex.: O objetivo é avaliar o participante."
                 value={description}
                 onChange={(e) => {
                   setDescription(e.target.value)

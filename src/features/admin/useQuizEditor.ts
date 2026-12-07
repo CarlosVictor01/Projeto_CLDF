@@ -33,7 +33,7 @@ export function useQuizEditor() {
   const { id } = useParams()
   const [modo, setModo] = useState<"evento" | "jornada">("evento")
   const [version, setVersion] = useState(1)
-  const [theme, setTheme] = useState("Conhecendo o Parlamento")
+  const [theme, setTheme] = useState("")
   const [description, setDescription] = useState("")
   const [loading, setLoading] = useState(!!id)
   const [title, setTitle] = useState("")

@@ -1,4 +1,5 @@
 import { filteredReport } from './reportFilters'
+import { journeyStages, refreshJourneyRecords, reportParticipations } from './journey'
 import express, {
   type Request,
   type Response,
@@ -169,7 +170,7 @@ export function createApp(
       if (path[0] === "quizzes") {
         requireSession(req, "admin")
         if (path.length === 1 && method === "GET") {
-          res.json(state.quizzes.filter((q) => req.query.archived === 'true' || !q.archivedAt).map(q => ({ ...q, turmasCount: state.turmas.filter(t => t.quizId === q.id).length, journeyCount: state.respostas.filter(p => p.quizId === q.id && p.turmaId === null).length })))
+          res.json(state.quizzes.filter((q) => req.query.archived === 'true' || !q.archivedAt).map(q => ({ ...q, turmasCount: state.turmas.filter(t => t.quizId === q.id).length, journeyCount: reportParticipations(state.respostas.filter(p => p.quizId === q.id && p.turmaId === null && !p.demo)).length })))
           return
         }
         if (path.length === 1 && method === "POST") {
@@ -322,7 +323,7 @@ export function createApp(
       if (path[0] === 'jornada') {
         if (method === 'GET' && path[2] === 'ranking') {
           requireSession(req, 'admin')
-          res.json(ranked(state.respostas.filter(p => p.quizId === path[1] && p.turmaId === null && !p.demo)))
+          res.json(ranked(reportParticipations(state.respostas.filter(p => p.quizId === path[1] && p.turmaId === null && !p.demo))))
           return
         }
         const user = requireSession(req, 'participante')
@@ -330,9 +331,11 @@ export function createApp(
           const p = await store.change('respostas', s => {
             const q = find(s.quizzes, path[1])
             check((q.modo || 'jornada').toLowerCase().trim() === 'jornada' && !q.archivedAt, 'Quiz indisponível na Jornada.')
-            const completed = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.status === 'completed' && !p.demo)
+            const stage = journeyStages(s, user.id).find(stage => stage.id === q.id)!
+            check(stage.status !== 'locked', 'Conclua a etapa anterior com 100% para desbloquear.')
+            const completed = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.status === 'completed' && p.correct >= q.questions.length && !p.demo)
             if (completed) return completed
-            const previous = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.turmaId === null)
+            const previous = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.turmaId === null && p.status !== 'completed')
             if (previous) return previous
             const p: Participation = { id: randomUUID(), participantId: user.id, quizId: q.id, turmaId: null, snapshot: structuredClone(q), name: find(s.participantes, user.id).name, enrolledAt: now(), startedAt: null, completedAt: null, status: 'enrolled', answers: [], correct: 0, total: q.questions.length, xp: 0, demo: false }
             s.respostas.push(p); return p
@@ -446,10 +449,10 @@ export function createApp(
               p.answers.length === p.total,
               "Responda a todas as perguntas.",
             )
-            if (p.turmaId === null && s.respostas.some(other => other.id !== p.id && other.participantId === p.participantId && other.quizId === p.quizId && other.status === "completed" && !other.demo)) throw new RequestError(409, "Quiz já concluído em um evento. Consulte seu progresso.")
             p.status = "completed"
             p.completedAt = now()
             p.xp = p.correct * 16
+            refreshJourneyRecords(s)
             return p
           })
           res.json(view(store.read(), p))
@@ -463,7 +466,8 @@ export function createApp(
           (p) => p.participantId === user.id,
         )
         const done = history.filter((p) => p.status === "completed" && !p.demo)
-        const xp = done.reduce((n, p) => n + p.xp, 0)
+        refreshJourneyRecords(state)
+        const xp = done.reduce((n, p) => n + (p.xpEarned ?? p.xp), 0)
         const levels = [
           { name: "Explorador da Cidadania", min: 0 },
           { name: "Aprendiz Cívico", min: 80 },
@@ -494,10 +498,7 @@ export function createApp(
             title: context(state, p).snapshot.title,
             turma: context(state, p).name,
           })),
-          available: state.quizzes.filter(q => (q.modo || 'jornada').toLowerCase().trim() === 'jornada' && !q.archivedAt).map(q => ({
-            id: q.id, code: q.id, title: q.title, theme: q.theme, name: 'Jornada',
-            status: history.some(p => p.quizId === q.id && p.status === 'completed' && !p.demo) ? 'completed' : history.find(p => p.quizId === q.id && p.turmaId === null)?.status || 'available',
-          })),
+          available: journeyStages(state, user.id),
         })
         return
       }
@@ -533,7 +534,7 @@ export function createApp(
           res,
           format,
           title,
-          ranked(items).map((p) => ({
+          ranked(reportParticipations(items)).map((p) => ({
             ...p,
             turma: context(state, p).name,
           })),

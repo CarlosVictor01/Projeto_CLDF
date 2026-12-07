@@ -11,6 +11,7 @@ export type PublishedQuiz = {
   correct: number
   total: number
   xp: number
+  xpEarned?: number
   answers: { questionId: string; selected: number; correct: boolean }[]
   questions: {
     id: string
@@ -70,9 +71,14 @@ export default function Participar() {
                 {attempt.correct} de {attempt.total} acertos
               </p>
               <p className="text-3xl font-black text-cldf-blue">
-                +{attempt.xp} XP
+                +{attempt.xpEarned ?? attempt.xp} XP
               </p>
-              <p>16 pontos por acerto. Seu resultado foi salvo.</p>
+              <p>Resultado salvo. Na Jornada, você ganha 16 XP por novo acerto acima do seu melhor resultado.</p>
+              <Link className="block rounded-xl border border-cldf-blue p-4 font-bold text-cldf-blue" to="/jornada">{attempt.correct < attempt.total ? 'Voltar à trilha e tentar 100% novamente' : 'Continuar Jornada'}</Link>
+              <details className="rounded-xl border border-slate-200 p-4 text-left">
+                <summary className="cursor-pointer font-bold">Revisar conteúdo</summary>
+                <ol className="mt-4 space-y-4">{attempt.questions.map(question => <li key={question.id}><h3 className="font-bold">{question.text}</h3><p>Resposta correta: {question.options[question.correct!]}</p>{question.explanation && <p>{question.explanation}</p>}</li>)}</ol>
+              </details>
               <Link
                 className="block rounded-xl bg-cldf-blue p-4 font-bold text-white"
                 to="/progresso"
@@ -132,7 +138,7 @@ export default function Participar() {
                 >
                   <strong>
                     {answer.correct
-                      ? "Resposta correta! +16 pontos"
+                      ? "Resposta correta!"
                       : "Vamos aprender juntos."}
                   </strong>
                   {!answer.correct && (

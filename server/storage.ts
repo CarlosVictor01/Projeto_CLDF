@@ -11,6 +11,7 @@ import { resolve, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { prepareEvents, type Database } from "./events"
 import type { State, Quiz } from "./model"
+import { refreshJourneyRecords } from './journey'
 
 const keys = ["quizzes", "turmas", "participantes", "respostas"] as const
 export class Store {
@@ -39,6 +40,9 @@ export class Store {
       }),
     ) as State)
     for (const q of this.state.quizzes) q.modo = ((q.modo || "jornada").toLowerCase().trim() || "jornada") as Quiz["modo"]
+    const previous = JSON.stringify(this.state.respostas)
+    refreshJourneyRecords(this.state)
+    if (previous !== JSON.stringify(this.state.respostas)) this.write('respostas', { schemaVersion: 2, items: this.state.respostas })
   }
   private write(key: string, value: unknown) {
     const file = join(this.directory, key + ".json")

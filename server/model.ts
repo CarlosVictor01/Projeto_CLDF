@@ -52,6 +52,8 @@ export type Participation = {
   correct: number
   total: number
   xp: number
+  xpEarned?: number
+  melhorAcerto?: number
   demo: boolean
 }
 export type State = {

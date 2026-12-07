@@ -51,11 +51,11 @@ Administrador: http://localhost:8443/admin/login — usuário `admin`, senha ini
 
 - Cada acerto vale exatamente 16 pontos/XP, sem bônus. O servidor calcula o resultado.
 - Respostas confirmadas não podem ser alteradas. Só as questões já respondidas expõem o gabarito ao participante.
-- O XP do perfil soma participações concluídas em turmas diferentes; repetir uma requisição não duplica XP.
+- Nos quizzes da Jornada, o XP do perfil considera somente a evolução do melhor resultado por quiz, inclusive quando respondido em Evento. Exemplo: 3/5 = 48 XP; depois 5/5 = mais 32 XP; teto de 80 XP. Quizzes exclusivos de Evento mantêm a pontuação por turma.
 - Ranking por turma: empates compartilham posição (1, 1, 3). Pendentes ficam sem posição.
 - CSV: UTF-8 com BOM, separador `;`, campos escapados e proteção contra fórmulas de planilha. Inclui identificação, turma, conclusão, acertos, total, percentual e XP.
 - PDF: cabeçalho CLDF, indicadores, tabela completa com paginação. Médias usam somente participações concluídas. Datas usam horário de Brasília; datas antigas desconhecidas aparecem como “Não registrada”.
-- Consolidado: uma linha por participação, inclusive quando a mesma pessoa respondeu em duas turmas; a posição é a classificação dessas participações no consolidado.
+- Consolidado: uma linha por participação de Evento e uma linha pelo melhor resultado livre de cada pessoa/quiz da Jornada. Retentativas continuam disponíveis no histórico; não duplicam pessoas no ranking da Jornada.
 - Encerrar turma impede novas inscrições e respostas. A interface solicita confirmação; é possível reabrir.
 - Editar quiz cria nova versão. Turmas existentes preservam o conteúdo aplicado. Excluir um quiz com turmas arquiva o modelo e preserva os dados; sem turmas, exclui definitivamente.
 
@@ -161,7 +161,7 @@ O editor permite classificar o quiz como Evento ou Jornada. Registros antigos se
 
 A aba Evento agrupa quizzes e turmas em acordeões. A aba Jornada apresenta participações gerais e ranking exclusivo de respostas com `turmaId: null`. A vinculação de turmas ocorre exclusivamente na aba Evento. Exportações ficam centralizadas em Ações rápidas; ambos os formatos aplicam os mesmos filtros no servidor.
 
-`POST /api/jornada/:quizId/inscricao` inicia/retoma uma participação livre com snapshot do conteúdo. `GET /api/jornada/:quizId/ranking` é exclusivo do administrador. Se o participante já concluiu o quiz em uma turma, a Jornada mostra Concluído e abre esse resultado, sem nova tentativa ou XP. Uma tentativa livre aberta antes de concluir o evento também não pode ser concluída novamente. Participações de eventos diferentes continuam independentes.
+`POST /api/jornada/:quizId/inscricao` inicia/retoma uma participação livre com snapshot do conteúdo. `GET /api/jornada/:quizId/ranking` é exclusivo do administrador. A Jornada segue a ordem original dos quizzes no JSON. A primeira etapa sem 100% é a etapa atual; as seguintes ficam bloqueadas também na API. Resultados inferiores a 100% permitem nova tentativa. Ao atingir 100%, o link abre o resultado para revisão, sem criar outra participação. Acertos obtidos em Evento também contam para o melhor resultado da Jornada; o ranking de cada turma continua independente.
 
 ## Administração e validação
 
@@ -172,3 +172,13 @@ O editor exige título, enunciado, pelo menos duas alternativas preenchidas e um
 Turmas podem ser renomeadas/excluídas na aba Evento; excluir exige confirmação e remove as respostas daquela turma. A gravação em mais de um JSON usa um registro de transação recuperado na inicialização após interrupções.
 
 Na limpeza de dezembro de 2026, o quiz Teste e seus vínculos foram removidos dos dados ativos, assim como as turmas automáticas Jornada e a turma demonstrativa. Respostas legítimas das antigas turmas Jornada foram preservadas com turmaId nulo e snapshot. Novas instalações não criam essas turmas fictícias.
+
+## Trilha de progresso do participante
+
+O Início reúne nível, XP, etapas concluídas com 100%, atalho para a etapa atual e acesso por código de turma. A Jornada apresenta o mapa com etapas concluídas, atual e bloqueadas; Progresso mantém o histórico de tentativas.
+
+Em `respostas.json`, `xp` permanece a pontuação integral da participação usada nos relatórios. `xpEarned` registra o XP incremental do perfil e `melhorAcerto` registra o melhor número de acertos até aquela conclusão. A API recalcula esses campos a partir das conclusões históricas na inicialização e os persiste automaticamente; registros demonstrativos não geram XP. Datas desconhecidas preservam a ordem do arquivo. Não é necessário apagar os dados existentes.
+
+Para testar: execute `pnpm.cmd dev`, entre como participante e abra Jornada. Responda parcialmente à primeira etapa; ela deve continuar marcada como atual. Tente novamente com 100% e confira o avanço e apenas o XP adicional. O teste automatizado `pnpm.cmd test` cobre essa sequência e a persistência após reinicializar o armazenamento.
+
+Validação visual opcional com Playwright/Edge: usando um `DATA_DIR` de teste e o servidor ativo, execute `node tests/journey-browser.mjs` com `TEST_URL` (padrão http://localhost:8450) e `PLAYWRIGHT_PATH` configurados. Os testes usam contas e diretórios isolados, sem alterar as participações reais.

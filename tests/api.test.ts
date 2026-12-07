@@ -11,6 +11,7 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
   mkdirSync(".cache", { recursive: true })
   const dir = mkdtempSync(resolve(".cache/test-api-"))
   const store = new Store(dir)
+  await store.change("quizzes", s => { s.quizzes = [] })
   const server = createApp(store, true).listen(0, "127.0.0.1")
   await once(server, "listening")
   const base = "http://127.0.0.1:" + (server.address() as { port: number }).port
@@ -70,11 +71,11 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
     await call(`/participacoes/${ep.id}/respostas/${ep.questions[0].id}`, {selected: 0}, 'journey', 'PUT')
     await call(`/participacoes/${ep.id}/conclusao`, {}, 'journey')
     await call(`/participacoes/${jp.id}/respostas/${jp.questions[0].id}`, {selected: 0}, 'journey', 'PUT')
-    await call(`/participacoes/${jp.id}/conclusao`, {}, 'journey', 'POST', 409)
-    assert.equal((await call(`/jornada/${journey.id}/inscricao`, {}, 'journey')).id, ep.id)
+    assert.equal((await call(`/participacoes/${jp.id}/conclusao`, {}, 'journey')).xpEarned, 0)
+    assert.equal((await call(`/jornada/${journey.id}/inscricao`, {}, 'journey')).status, 'completed')
     assert.equal((await call('/me', undefined, 'journey')).xp, 16)
     assert.equal((await call('/me', undefined, 'journey')).available.find((q: {id: string}) => q.id === journey.id).status, 'completed')
-    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 0)
+    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 1)
     assert.equal((await call(`/turmas/${jt.id}/ranking`)).length, 1)
     await call('/auth/register', {name: 'Resposta livre', email: 'free@example.com', password: 'senha123'}, 'free')
     const free = await call(`/jornada/${journey.id}/inscricao`, {}, 'free')
@@ -82,7 +83,7 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
     await call(`/participacoes/${free.id}/conclusao`, {}, 'free')
     assert.equal((await call('/me', undefined, 'free')).xp, 16)
     assert.equal((await call('/me', undefined, 'free')).history[0].snapshot, undefined)
-    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 1)
+    assert.equal((await call(`/jornada/${journey.id}/ranking`)).filter((r: {status: string}) => r.status === 'completed').length, 2)
     assert.equal((await call(`/turmas/${jt.id}/ranking`)).length, 1)
     const filters = `?modo=evento&quizId=${journey.id}&turmaId=${jt.id}`
     const preview = await call('/relatorios' + filters)
@@ -326,4 +327,71 @@ test('Editor aceita duas alternativas preenchidas e ignora slots vazios', async 
   assert.deepEqual(quizPayload('Quiz', [q])[0], {text:'Pergunta', explanation:'', correct:0, options:['Correta','Outra']})
   assert.throws(() => quizPayload('Quiz',[{...q,correctOptionId:null}]), /Marque/)
   assert.throws(() => quizPayload('Quiz',[{...q,options:[{id:0,text:'Uma'}]}]), /duas/)
+})
+
+test('Jornada: 60%, regressão, 100%, bloqueio, teto de XP e persistência', async () => {
+  const dir = mkdtempSync(resolve('.cache/test-journey-'))
+  const store = new Store(dir)
+  await store.change('quizzes', s => { s.quizzes = [] })
+  const server = createApp(store).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + (server.address() as {port:number}).port + '/api'
+  const cookies: Record<string,string> = {}
+  async function call(path: string, data?: unknown, role = 'user', method = data === undefined ? 'GET' : 'POST', status = 200) {
+    const res = await fetch(base + path, {method, headers: {'Content-Type':'application/json', Cookie:cookies[role] || ''}, body:data === undefined ? undefined : JSON.stringify(data)})
+    const cookie = res.headers.get('set-cookie')
+    if(cookie) cookies[role] = cookie.split(';')[0]
+    const value = await res.json()
+    assert.equal(res.status,status,JSON.stringify(value))
+    return value
+  }
+  try {
+    await call('/auth/admin',{username:'admin',password:'admin'},'admin')
+    const first = await call('/quizzes',{title:'Z Primeira',modo:'jornada',questions:Array.from({length:5},(_,i)=>({text:'Questão '+i,options:['Correta','Incorreta'],correct:0}))},'admin','POST',201)
+    const second = await call('/quizzes',{title:'A Segunda',modo:'jornada',questions:[{text:'Próxima?',options:['Sim','Não'],correct:0}]},'admin','POST',201)
+    await call('/auth/register',{name:'Aprendiz',email:'progress@example.com',password:'senha123'})
+    assert.deepEqual((await call('/me')).available.map((s: {id:string})=>s.id),[first.id,second.id])
+    await call('/jornada/'+second.id+'/inscricao',{},'user','POST',400)
+    let finalId = ''
+    for(const [correct, earned, cumulative] of [[3,48,48],[2,0,48],[5,32,80]]) {
+      const path = '/jornada/'+first.id+'/inscricao'
+      const enrolled = await Promise.all([call(path,{}),call(path,{})])
+      assert.equal(enrolled[0].id,enrolled[1].id)
+      const attempt = enrolled[0]
+      for(let i=0;i<5;i++) await call('/participacoes/'+attempt.id+'/respostas/'+attempt.questions[i].id,{selected:i<correct ? 0 : 1},'user','PUT')
+      const finish = await call('/participacoes/'+attempt.id+'/conclusao',{})
+      assert.equal(finish.xpEarned,earned)
+      assert.equal(finish.xp,correct*16)
+      assert.equal((await call('/participacoes/'+attempt.id+'/conclusao',{})).xpEarned,earned)
+      const profile = await call('/me')
+      assert.equal(profile.xp,cumulative)
+      assert.equal(profile.available[0].bestCorrect,cumulative/16)
+      assert.equal(profile.available[1].status,correct===5 ? 'current':'locked')
+      finalId=attempt.id
+    }
+    assert.equal((await call('/jornada/'+first.id+'/inscricao',{})).id,finalId)
+    const rows = await call('/jornada/'+first.id+'/ranking',undefined,'admin')
+    assert.equal(rows.length,1)
+    assert.equal(rows[0].correct,5)
+    const report = await call('/relatorios?modo=jornada&quizId='+first.id,undefined,'admin')
+    assert.equal(report.rows.length,1)
+    assert.equal(report.rows[0].xp,80)
+    const turma = await call('/quizzes/'+first.id+'/turmas',{name:'Evento independente'},'admin','POST',201)
+    const event = await call('/acesso/'+turma.code+'/inscricao',{})
+    for(const q of event.questions) await call('/participacoes/'+event.id+'/respostas/'+q.id,{selected:0},'user','PUT')
+    const eventResult = await call('/participacoes/'+event.id+'/conclusao',{})
+    assert.equal(eventResult.xp,80)
+    assert.equal(eventResult.xpEarned,0)
+    assert.equal((await call('/me')).xp,80)
+    assert.equal((await call('/turmas/'+turma.id+'/ranking',undefined,'admin'))[0].xp,80)
+    const next = await call('/jornada/'+second.id+'/inscricao',{})
+    await call('/participacoes/'+next.id+'/respostas/'+next.questions[0].id,{selected:0},'user','PUT')
+    await call('/participacoes/'+next.id+'/conclusao',{})
+    assert.ok((await call('/me')).available.every((s:{status:string})=>s.status==='completed'))
+    const persisted = new Store(dir).read().respostas.find(p=>p.id===finalId)!
+    assert.equal(persisted.melhorAcerto,5)
+    assert.equal(persisted.xpEarned,32)
+    const raw = JSON.parse(readFileSync(resolve(dir,'respostas.json'),'utf8'))
+    assert.equal(raw.items.find((p:{id:string})=>p.id===finalId).melhorAcerto,5)
+  } finally { server.close(); await once(server,'close') }
 })

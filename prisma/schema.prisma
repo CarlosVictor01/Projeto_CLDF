@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Modo {
+  evento
+  jornada
+}
+
+enum TipoJornada {
+  padrao
+  restrita
+}
+
+enum SituacaoTurma {
+  ativa
+  encerrada
+}
+
+enum Fase {
+  enrolled
+  started
+  completed
+}
+
+model Admin {
+  id        String   @id @default(uuid())
+  login     String   @unique
+  senhaHash String
+  nome      String
+  criadoEm  DateTime @default(now())
+}
+
+model Participante {
+  id         String                @id @default(uuid())
+  nome       String
+  email      String                @unique
+  senhaHash  String
+  xpTotal    Int                   @default(0)
+  criadoEm   DateTime?             @default(now())
+  demo       Boolean               @default(false)
+  sequencia  Int                   @unique @default(autoincrement())
+  jornadas   ParticipanteJornada[]
+  tentativas Tentativa[]
+}
+
+model Quiz {
+  id           String        @id @default(uuid())
+  titulo       String
+  tema         String
+  descricao    String
+  modo         Modo
+  questoes     Json
+  restrito     Boolean       @default(false)
+  versao       Int           @default(1)
+  sequencia    Int           @unique @default(autoincrement())
+  excluido     Boolean       @default(false)
+  excluidoEm   DateTime?
+  criadoEm     DateTime?     @default(now())
+  atualizadoEm DateTime?
+  etapas       JornadaQuiz[]
+  turmas       Turma[]
+  tentativas   Tentativa[]
+}
+
+model Jornada {
+  id            String                @id @default(uuid())
+  titulo        String
+  descricao     String
+  tipo          TipoJornada
+  codigoAcesso  String?               @unique
+  ativa         Boolean               @default(true)
+  excluido      Boolean               @default(false)
+  excluidoEm    DateTime?
+  criadoEm      DateTime              @default(now())
+  sequencia     Int                   @unique @default(autoincrement())
+  etapas        JornadaQuiz[]
+  participantes ParticipanteJornada[]
+  tentativas    Tentativa[]
+}
+
+model JornadaQuiz {
+  id        String  @id @default(uuid())
+  jornadaId String
+  quizId    String
+  ordem     Int
+  jornada   Jornada @relation(fields: [jornadaId], references: [id])
+  quiz      Quiz    @relation(fields: [quizId], references: [id])
+
+  @@unique([jornadaId, quizId])
+  @@unique([jornadaId, ordem])
+  @@index([quizId])
+}
+
+model ParticipanteJornada {
+  id             String       @id @default(uuid())
+  participanteId String
+  jornadaId      String
+  desbloqueadoEm DateTime     @default(now())
+  participante   Participante @relation(fields: [participanteId], references: [id])
+  jornada        Jornada      @relation(fields: [jornadaId], references: [id])
+
+  @@unique([participanteId, jornadaId])
+}
+
+model Turma {
+  id          String        @id @default(uuid())
+  quizId      String
+  nome        String
+  codigo      String        @unique
+  status      SituacaoTurma
+  criadoEm    DateTime?     @default(now())
+  encerradaEm DateTime?
+  data        DateTime?
+  snapshot    Json
+  demo        Boolean       @default(false)
+  sequencia   Int           @unique @default(autoincrement())
+  quiz        Quiz          @relation(fields: [quizId], references: [id])
+  tentativas  Tentativa[]
+
+  @@index([quizId])
+}
+
+model Tentativa {
+  id                  String       @id @default(uuid())
+  participanteId      String
+  quizId              String
+  modo                Modo
+  jornadaId           String?
+  turmaId             String?
+  turmaNome           String?
+  nome                String
+  status              Fase
+  inscritoEm          DateTime?
+  inicio              DateTime?
+  dataConclusao       DateTime?    @default(now())
+  acertos             Int
+  totalQuestoes       Int
+  xpGanho             Int
+  pontuacao           Int
+  tempoMs             Int?
+  tempoSegundos       Int?
+  primeiraTentativa   Boolean      @default(true)
+  respostasDetalhadas Json
+  respostas           Json
+  snapshot            Json?
+  melhorAcerto        Int?
+  melhorPercentual    Int?
+  parcial             Boolean      @default(false)
+  demo                Boolean      @default(false)
+  sequencia           Int          @unique @default(autoincrement())
+  participante        Participante @relation(fields: [participanteId], references: [id])
+  quiz                Quiz         @relation(fields: [quizId], references: [id])
+  jornada             Jornada?     @relation(fields: [jornadaId], references: [id], onDelete: Restrict)
+  turma               Turma?       @relation(fields: [turmaId], references: [id], onDelete: Restrict)
+
+  @@unique([participanteId, turmaId])
+  @@index([participanteId, quizId])
+  @@index([turmaId, status])
+  @@index([jornadaId, quizId])
+  @@index([quizId, primeiraTentativa])
+}

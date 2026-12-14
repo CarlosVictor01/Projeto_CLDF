@@ -1,11 +1,11 @@
 import {createApp} from '../server/app.ts'
-import {Store} from '../server/storage.ts'
+import {testDatabase} from './database.ts'
 import {mkdirSync,mkdtempSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 mkdirSync('.cache',{recursive:true})
-const dir=mkdtempSync('.cache/trails-'), db=new Store(dir)
+const dir=mkdtempSync('.cache/trails-'), db=await testDatabase(dir)
 const server=createApp(db,true).listen(0,'127.0.0.1')
 await new Promise(r=>server.once('listening',r))
 const base='http://127.0.0.1:'+server.address().port
@@ -15,7 +15,7 @@ const a=await browser.newPage()
 a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
 await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
-const [first,second]=db.read().quizzes
+const [first,second]=(await db.read()).quizzes
 await a.goto(base+'/admin')
 for (const title of ['Criar novo quiz','Quizzes publicados','Criar nova jornada','Jornadas Cadastradas','Relatórios']) {
   await a.getByText(title,{exact:true}).click()
@@ -52,7 +52,7 @@ await a.locator('fieldset input').nth(1).check()
 await a.getByLabel('Subir etapa 2').click()
 await a.getByText('Salvar jornada').click()
 await a.locator('dialog[open] svg').waitFor()
-const j=db.read().jornadas[1]
+const j=(await db.read()).jornadas[1]
 assert.deepEqual(j.quizIds,[second.id,first.id])
 assert.ok((await a.locator('dialog').innerText()).includes(j.codigoAcesso))
 
@@ -102,4 +102,4 @@ assert.deepEqual(await a.getByRole('rowheader').allTextContents(),['Pessoa 4','P
 await a.getByText(/Voltar para Quizzes/).click()
 await a.waitForURL(base+'/admin/quizzes')
 console.log('Ranking OK')
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await db.dispose()}

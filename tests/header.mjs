@@ -1,9 +1,10 @@
+import {testServer} from './database.ts'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
-const base = process.env.TEST_URL || 'http://localhost:8450'
+const {base,db,close}=await testServer()
 try {
   const admin = await browser.newContext()
   const user = await browser.newContext()
@@ -35,4 +36,4 @@ try {
     }
   }
   console.log('Header validado em 8 rotas × 3 larguras: alinhamento nas extremidades, títulos fora, cursor e ausência de overflow.')
-} finally { await browser.close() }
+} finally { await browser.close(); await close() }

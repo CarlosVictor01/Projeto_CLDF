@@ -9,7 +9,7 @@ import express, {
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 import { networkInterfaces } from "node:os"
 import { resolve } from "node:path"
-import { authenticate, registerAdmin, requireSession, RequestError } from "./auth"
+import { authenticate, requireSession, RequestError } from "./auth"
 import { Store } from "./storage"
 import type { State, Quiz, Turma, Participation, Question } from "./model"
 import { exportReport, ranked, statistics } from "./reports"
@@ -153,7 +153,7 @@ function view(state: State, p: Participation) {
   }
 }
 export function createApp(
-  store = new Store(),
+  database = new Store(),
   production = process.env.NODE_ENV === "production",
 ) {
   const app = express()
@@ -177,36 +177,10 @@ export function createApp(
       const path = req.path.split("/").filter(Boolean)
       const body = req.body || {}
       const method = req.method
-      const state = store.read()
+      const participantRoute = ["jornada","me","participacoes","acesso","participante"].includes(path[0]) && !path.includes("ranking")
+      const store = participantRoute ? database.forParticipant(requireSession(req,"participante").id) : database
       if (path[0] === "auth") {
-        if (req.path === "/auth/admin/register" && method === "POST") {
-          await store.change("administradores", draft => registerAdmin(req, body, draft.administradores))
-          res.status(201).json(authenticate("/api/auth/admin", req, res, body, [], () => {}, store.read().administradores))
-          return
-        }
-        const result =
-          req.path === "/auth/register"
-            ? await store.change("participantes", (draft) =>
-                authenticate(
-                  "/api" + req.path,
-                  req,
-                  res,
-                  body,
-                  draft.participantes,
-                  (account) =>
-                    draft.participantes.push({ ...account, jornadasDesbloqueadas: [], createdAt: now() }),
-                ),
-              )
-            : authenticate(
-                "/api" + req.path,
-                req,
-                res,
-                body,
-                state.participantes,
-                () => {},
-                state.administradores,
-              )
-        res.json(result)
+        res.json(await authenticate(store.client, req.path, req, res, body))
         return
       }
       if (path[0] === "health" && method === "GET") {
@@ -223,6 +197,11 @@ export function createApp(
         )
         return
       }
+      if (!participantRoute) {
+        if (path[0] === "participante") requireSession(req,"participante")
+        else requireSession(req,"admin")
+      }
+      const state = await store.read()
       if (path[0] === "qrcode" && method === "GET") {
         requireSession(req, "admin")
         qrPdf(res, state, path[1], path[2], req.query.origin)
@@ -438,7 +417,7 @@ export function createApp(
         if (path.length === 1 && method === 'GET') { res.json(state.turmas.map(({snapshot, ...t}) => t)); return }
         const turma = find(state.turmas, path[1])
         if (method === 'DELETE' && path.length === 2) {
-          await store.changeMany(['turmas','respostas'], s => { s.turmas = s.turmas.filter(t => t.id !== turma.id); s.respostas = s.respostas.filter(p => p.turmaId !== turma.id) })
+          await store.changeMany(['turmas','respostas'], s => { s.turmas = s.turmas.filter(t => t.id !== turma.id); s.respostas = s.respostas.filter(p => p.turmaId !== turma.id); refreshJourneyRecords(s) })
           res.json({ok: true}); return
         }
         if (method === 'PATCH' && body.name !== undefined) {
@@ -502,7 +481,7 @@ export function createApp(
             const stage = journeyStages(s, user.id, jornadaId).find(stage => stage.id === q.id)
             check(stage, "Quiz indisponível nesta jornada.")
             check(stage.status !== 'locked', 'Conclua a etapa anterior com 100% para desbloquear.')
-            const completed = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && p.status === 'completed' && p.correct >= q.questions.length && !p.demo)
+            const completed = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && (isEvent(p) || (p.jornadaId ?? defaultId) === jornadaId) && p.status === 'completed' && p.correct >= q.questions.length && !p.demo)
             if (completed) return completed
             const previous = s.respostas.find(p => p.participantId === user.id && p.quizId === q.id && !isEvent(p) && (p.jornadaId ?? defaultId) === jornadaId && p.status !== 'completed')
             if (previous) {
@@ -518,7 +497,7 @@ export function createApp(
             const p: Participation = { jornadaId, id: randomUUID(), participantId: user.id, quizId: q.id, turmaId: null, snapshot: structuredClone(q), name: find(s.participantes, user.id).name, enrolledAt: now(), startedAt: now(), completedAt: null, status: 'enrolled', answers: [], correct: 0, total: q.questions.length, xp: 0, demo: false }
             s.respostas.push(p); return p
           })
-          res.json(view(store.read(), p)); return
+          res.json(view(await store.read(), p)); return
         }
       }
       if (path[0] === "acesso") {
@@ -563,12 +542,17 @@ export function createApp(
             s.respostas.push(item)
             return item
           })
-          res.json(view(store.read(), p))
+          res.json(view(await store.read(), p))
           return
         }
       }
       if (path[0] === "participacoes") {
         const user = requireSession(req, "participante")
+        if (!state.respostas.some(p=>p.id===path[1])) {
+          const exists = await store.client.tentativa.findUnique({where:{id:path[1]},select:{id:true}})
+          if (exists) throw new RequestError(403, "Participação de outra pessoa.")
+          throw new RequestError(404, "Registro não encontrado.")
+        }
         const own = (s: State) => {
           const p = find(s.respostas, path[1])
           if (p.participantId !== user.id)
@@ -623,7 +607,7 @@ export function createApp(
             p.correct = p.answers.filter((a) => a.correct).length
             return p
           })
-          res.json(view(store.read(), p))
+          res.json(view(await store.read(), p))
           return
         }
         if (method === "POST" && path[2] === "conclusao") {
@@ -665,10 +649,11 @@ export function createApp(
             p.completedAt = p.answers.length === p.total ? lastAnswer?.answeredAt ?? now() : now()
             freezeTime(p, p.completedAt)
             p.xp = p.correct * 16
+            p.xpEarned = p.xp
             refreshJourneyRecords(s)
             return p
           })
-          res.json(view(store.read(), p))
+          res.json(view(await store.read(), p))
           return
         }
       }

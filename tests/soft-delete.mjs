@@ -1,12 +1,12 @@
 import { createApp } from '../server/app.ts'
-import { Store } from '../server/storage.ts'
+import {testDatabase} from './database.ts'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 mkdirSync('.cache', {recursive:true})
 const dir = mkdtempSync('.cache/delete-')
-const db = new Store(dir)
+const db = await testDatabase(dir)
 const server = createApp(db,true).listen(0,'127.0.0.1')
 await new Promise(resolve => server.once('listening',resolve))
 const base = 'http://127.0.0.1:'+server.address().port
@@ -65,7 +65,7 @@ try {
   assert.equal((await a.request.delete(api+'admin/jornadas/jornada-padrao')).status(),400)
   assert.equal((await p.request.post(api+'participante/jornadas/desbloquear',{data:{codigoAcesso:j.codigoAcesso}})).status(),400)
   assert.ok(!(await (await p.request.get(api+'participante/jornadas')).json()).some(item=>item.id===j.id))
-  const state = new Store(dir).read()
+  const state = (await db.read())
   assert.equal(state.respostas.length,4)
   for(const item of [state.quizzes.find(x=>x.id===event.id),state.jornadas.find(x=>x.id===j.id)]){
     assert.equal(item.excluido,true)
@@ -105,7 +105,7 @@ try {
   }
   const unused = await post(a,'quizzes',{title:'Sem tentativas',modo:'evento',questions})
   for(const id of [q.id,unused.id]) assert.ok((await a.request.delete(api+'quizzes/'+id)).ok())
-  const reloaded = new Store(dir).read()
+  const reloaded = (await db.read())
   assert.equal(reloaded.quizzes.find(item=>item.id===unused.id).excluido,true)
   assert.equal(reloaded.jornadas.find(item=>item.id===j.id).quizIds[0],q.id)
   assert.ok(!reloaded.jornadas.find(item=>item.id===other.id).quizIds.includes(q.id))
@@ -117,4 +117,5 @@ try {
 } finally {
   await browser.close()
   server.close()
+  await db.dispose()
 }

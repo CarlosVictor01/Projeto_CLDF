@@ -1,9 +1,10 @@
+import {testServer} from './database.ts'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({channel:'msedge',headless:true})
-const base = process.env.TEST_URL || 'http://localhost:8450'
+const {base,db,close}=await testServer()
 try {
  const admin = await browser.newContext()
  const user = await browser.newContext({viewport:{width:390,height:844}})
@@ -56,9 +57,9 @@ try {
   await page.locator('[aria-current="step"]').waitFor()
  }
  await page.getByRole('link',{name:'Revisar conteúdo',exact:true}).first().click()
- await page.getByText('Revisar conteúdo',{exact:true}).click()
+ await page.locator('summary').filter({hasText:'Revisar conteúdo'}).click()
  await page.getByRole('heading',{name:first.questions[0].text,exact:true}).waitFor()
  assert.equal((await (await user.request.get(base+'/api/me')).json()).xp,80)
  assert.deepEqual(errors,[])
  console.log('UI validada: 60% +48 XP, 100% +32 XP, avanço do marcador, revisão sem XP, Início distinto, larguras 320/390/1280 sem overflow.')
-} finally { await browser.close() }
+} finally { await browser.close(); await close() }

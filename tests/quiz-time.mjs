@@ -1,5 +1,5 @@
 import {createApp} from '../server/app.ts'
-import {Store} from '../server/storage.ts'
+import {testDatabase} from './database.ts'
 import {mkdirSync,mkdtempSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import {renderToStaticMarkup} from 'react-dom/server'
 import {QRCodeSVG} from 'qrcode.react'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 mkdirSync('.cache',{recursive:true})
-const dir=mkdtempSync('.cache/trails-'), db=new Store(dir)
+const dir=mkdtempSync('.cache/trails-'), db=await testDatabase(dir)
 const server=createApp(db,true).listen(0,'127.0.0.1')
 await new Promise(r=>server.once('listening',r))
 const base='http://127.0.0.1:'+server.address().port
@@ -36,7 +36,7 @@ await a.getByLabel('Nome da turma/palestra').fill('Turma de validação')
 await a.getByRole('button',{name:'Criar turma',exact:true}).click()
 const code=await a.locator('main strong').innerText()
 assert.match(code,/^[A-HJKMNP-Z2-9]{6}$/)
-const turma=db.read().turmas.find(t=>t.code===code)
+const turma=(await db.read()).turmas.find(t=>t.code===code)
 const url=base+'/participar/'+code
 const qr=renderToStaticMarkup(createElement(QRCodeSVG,{value:url,level:'M',marginSize:4}))
 assert.ok(qr.includes('d="'+await a.locator('main svg path').last().getAttribute('d')+'"'))
@@ -92,7 +92,7 @@ for(const [name,width] of [['Ana',360],['Bia',1280]]){
    assert.deepEqual(await nav.boundingBox(),rect)
    if(i===4){
      const frozen=await timer.innerText()
-     const row=db.read().respostas.find(r=>r.name===name)
+     const row=(await db.read()).respostas.find(r=>r.name===name)
      times.push(row.tempoMs)
      await p.waitForTimeout(1150)
      assert.equal(await timer.innerText(),frozen)
@@ -101,7 +101,7 @@ for(const [name,width] of [['Ana',360],['Bia',1280]]){
  }
  await p.getByText('+64 XP',{exact:true}).waitFor()
  await p.getByText(/Tempo: .*m .*s/).waitFor()
- const row=db.read().respostas.find(r=>r.name===name)
+ const row=(await db.read()).respostas.find(r=>r.name===name)
  assert.equal(row.tempoMs,times.at(-1))
  assert.equal(row.turmaId,turma.id)
  assert.equal(row.turmaNome,turma.name)
@@ -124,7 +124,7 @@ assert.equal(active.minhaPosicao,2)
 assert.deepEqual(active.ranking.map(r=>r.nome),['Bia','Ana'])
 assert.deepEqual(Object.keys(active.ranking[0]).sort(),['acertos','isCurrentUser','nome','participanteId','posicao','tempoMs','tempoSegundos','totalQuestoes'])
 await a.request.patch(base+'/api/turmas/'+turma.id,{data:{status:'closed'}})
-const stage=db.read().jornadas[0].quizIds[0]
+const stage=(await db.read()).jornadas[0].quizIds[0]
 assert.ok((await ana.request.post(base+'/api/jornada/'+stage+'/inscricao',{data:{}})).ok())
 await ana.goto(base+'/progresso')
 const open=ana.getByRole('button',{name:'Ver ranking'})
@@ -149,4 +149,4 @@ await modal.getByText('O ranking desta turma não está mais disponível.').wait
 await ana.keyboard.press('Escape')
 await modal.waitFor({state:'hidden'})
 console.log('Histórico, acesso, privacidade, classificação, encerramento e exclusão OK')
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await db.dispose()}

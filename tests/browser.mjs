@@ -1,10 +1,11 @@
+import {testServer} from './database.ts'
 // Optional local acceptance check: PLAYWRIGHT_PATH may point to an installed Playwright package.
 import { createRequire } from "node:module"
 import assert from "node:assert/strict"
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright")
 const browser = await chromium.launch({ channel: "msedge", headless: true })
-const base = process.env.TEST_URL || "http://localhost:8450"
+const {base,db,close}=await testServer()
 const adminContext = await browser.newContext()
 const participantContext = await browser.newContext({
   viewport: { width: 390, height: 844 },
@@ -42,11 +43,7 @@ try {
   const savedQuiz = savedQuizzes.find(q => q.title === quizTitle)
   assert.equal(savedQuiz.questions[0].correct, 0)
   assert.deepEqual(savedQuiz.questions[0].options, ['Alternativa 1', 'Alternativa 2'])
-  if(process.env.TEST_DATA_DIR) {
-    const {readFileSync} = await import('node:fs')
-    const stored = JSON.parse(readFileSync(process.env.TEST_DATA_DIR + '/quizzes.json', 'utf8'))
-    assert.equal(stored.items.find(q => q.id === savedQuiz.id).questions[0].correct, 0)
-  }
+  assert.equal((await db.client.quiz.findUniqueOrThrow({where:{id:savedQuiz.id}})).questoes[0].correct,0)
   await admin
     .getByRole("link", { name: "Gerenciar turmas e gerar QR Code" })
     .click()
@@ -120,5 +117,5 @@ try {
     "UI OK: criação de quiz/turma, QR, cadastro, retomada, XP, ranking e mobile sem overflow.",
   )
 } finally {
-  await browser.close()
+  await browser.close(); await close()
 }

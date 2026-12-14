@@ -22,7 +22,7 @@ export function analyzeQuestions(state: State, items: Participation[], quiz: Qui
   let semDetalhamento = 0
   for (const p of attempts) {
     if (!isEvent(p)) {
-      if (seen.has(p.participantId)) continue
+      if (p.primeiraTentativa === false || seen.has(p.participantId)) continue
       seen.add(p.participantId)
     }
     const snapshot = p.turmaId ? sessions.get(p.turmaId) : p.snapshot

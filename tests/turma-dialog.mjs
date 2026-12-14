@@ -1,11 +1,11 @@
 import {createApp} from '../server/app.ts'
-import {Store} from '../server/storage.ts'
+import {testDatabase} from './database.ts'
 import {mkdirSync,mkdtempSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 mkdirSync('.cache',{recursive:true})
-const dir=mkdtempSync('.cache/trails-'), db=new Store(dir)
+const dir=mkdtempSync('.cache/trails-'), db=await testDatabase(dir)
 const server=createApp(db,true).listen(0,'127.0.0.1')
 await new Promise(r=>server.once('listening',r))
 const base='http://127.0.0.1:'+server.address().port
@@ -16,9 +16,9 @@ a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
 await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
 
-const quiz=db.read().quizzes[0]
+const quiz=(await db.read()).quizzes[0]
 const turma=await (await a.request.post(base+'/api/quizzes/'+quiz.id+'/turmas',{data:{name:'Escola A'}})).json()
-const current=()=>db.read().turmas.find(t=>t.id===turma.id)
+const current=async()=>(await db.read()).turmas.find(t=>t.id===turma.id)
 const button=name=>a.getByRole('button',{name,exact:true})
 const modal=a.getByRole('dialog')
 const action=name=>modal.getByRole('button',{name,exact:true}).click()
@@ -48,32 +48,32 @@ assert.ok(await modal.isVisible())
 release()
 await modal.waitFor({state:'hidden'})
 await a.getByText('Escola B',{exact:true}).waitFor()
-assert.equal(current().name,'Escola B')
-assert.equal(current().code,turma.code)
-assert.ok(current().date)
+assert.equal((await current()).name,'Escola B')
+assert.equal((await current()).code,turma.code)
+assert.ok((await current()).date)
 await button('Encerrar turma').click()
 await modal.getByText(turma.code).waitFor()
 assert.match(await modal.locator('button[type=submit]').getAttribute('class'),/bg-amber-600/)
 await action('Confirmar encerramento')
 await button('Reabrir turma').waitFor()
-assert.equal(current().status,'closed')
+assert.equal((await current()).status,'closed')
 await button('Reabrir turma').click()
 await action('Reabrir turma')
 await button('Encerrar turma').waitFor()
-assert.equal(current().status,'open')
+assert.equal((await current()).status,'open')
 await a.setViewportSize({width:1280,height:850})
 for(const close of [()=>action('Cancelar'),()=>a.keyboard.press('Escape'),()=>a.mouse.click(3,3),()=>action('Fechar')]){
   await button('Excluir turma').click()
   await modal.waitFor()
   await close()
   await modal.waitFor({state:'hidden'})
-  assert.ok(current())
+  assert.ok((await current()))
 }
 await button('Excluir turma').click()
 assert.match(await modal.locator('button[type=submit]').getAttribute('class'),/bg-rose-600/)
 await action('Excluir turma')
 await a.getByText('Turma excluída.').waitFor()
-assert.equal(current(),undefined)
+assert.equal((await current()),undefined)
 assert.deepEqual(native,[])
 console.log('OK: edição, validação, envio pendente, encerramento, reabertura, cancelamento e exclusão')
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await db.dispose()}

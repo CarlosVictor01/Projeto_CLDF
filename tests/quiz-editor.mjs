@@ -1,10 +1,10 @@
+import {testServer} from './database.ts'
 import { createRequire } from 'node:module'
-import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({channel:'msedge',headless:true})
-const base = process.env.TEST_URL || 'http://localhost:8450'
+const {base,db,close}=await testServer()
 try {
   const context = await browser.newContext()
   await context.request.post(base + '/api/auth/admin',{data:{username:'admin',password:'admin'}})
@@ -63,13 +63,10 @@ try {
   const autoQuiz = await auto.json()
   assert.deepEqual(autoQuiz.questions[0].options,['Resposta preenchida automaticamente','Outra resposta automática'])
   assert.equal(autoQuiz.questions[0].correct,0)
-  if (process.env.TEST_DATA_DIR) {
-    const db=JSON.parse(readFileSync(process.env.TEST_DATA_DIR+'/quizzes.json','utf8'))
-    assert.equal(db.items.find(q=>q.id===created.id).questions[0].correct,1)
-    assert.equal(db.items.find(q=>q.id===autoQuiz.id).questions[0].correct,0)
-  }
+  assert.equal((await db.client.quiz.findUniqueOrThrow({where:{id:created.id}})).questoes[0].correct,1)
+  assert.equal((await db.client.quiz.findUniqueOrThrow({where:{id:autoQuiz.id}})).questoes[0].correct,0)
   await page.goto(base + '/admin/quizzes')
   await page.locator('summary').filter({hasText:title}).first().waitFor()
   assert.deepEqual(errors,[])
-  console.log('OK: criação, edição, radio único, índice zero, autofill, payload normalizado, JSON e listagem.')
-} finally {await browser.close()}
+  console.log('OK: criação, edição, radio único, índice zero, autofill, payload normalizado, PostgreSQL e listagem.')
+} finally {await browser.close(); await close()}

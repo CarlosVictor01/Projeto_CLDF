@@ -60,6 +60,7 @@ export type Participation = {
   correct: number
   total: number
   xp: number
+  primeiraTentativa?: boolean
   xpEarned?: number
   melhorAcerto?: number
   melhorPercentual?: number

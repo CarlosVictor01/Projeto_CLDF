@@ -3,7 +3,9 @@ import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { once } from "node:events"
-import { Store } from "../server/storage"
+import { testDatabase } from "./database"
+import { seed } from "../prisma/seed"
+import { readSource } from "../prisma/importJson"
 import { createApp } from "../server/app"
 import { ranked } from "../server/reports"
 import { filteredReport } from "../server/reportFilters"
@@ -11,7 +13,7 @@ import { filteredReport } from "../server/reportFilters"
 test("JSON legado: evento sem turma, tempo parcial, primeira tentativa e jornada vazia", async () => {
   mkdirSync(".cache", { recursive: true })
   const dir = mkdtempSync(resolve(".cache/legacy-audit-"))
-  const state = new Store(dir).read()
+  const state = readSource(dir,true)
   const quiz = state.quizzes[0]
   const question = quiz.questions[0]
   const save = (file: string, items: unknown[]) =>
@@ -31,7 +33,8 @@ test("JSON legado: evento sem turma, tempo parcial, primeira tentativa e jornada
     {...attempt, id:"segunda", turmaId:null, correct:1, xp:16, tempoMs:3150,
       completedAt:"2026-10-05T15:00:00Z", answers:[{questionId:question.id, selected:question.correct, correct:true}]},
   ])
-  const migrated = new Store(dir).read()
+  save("quizzes",state.quizzes)
+  const migrated = readSource(dir)
   assert.deepEqual(migrated.jornadas.find(j=>j.id==="vazia")?.quizIds, [])
   assert.equal(migrated.jornadas.find(j=>j.id==="excluida")?.ativa,false)
   const event = filteredReport(migrated, {modo:"evento",quizId:quiz.id})
@@ -49,8 +52,7 @@ test("JSON legado: evento sem turma, tempo parcial, primeira tentativa e jornada
 test("API: isolamento, retomada, concorrência, migração, relatórios e produção", async () => {
   mkdirSync(".cache", { recursive: true })
   const dir = mkdtempSync(resolve(".cache/test-api-"))
-  const store = new Store(dir)
-  await store.change("quizzes", s => { s.quizzes = [] })
+  const store = await testDatabase(dir,false)
   const server = createApp(store, true).listen(0, "127.0.0.1")
   await once(server, "listening")
   const base = "http://127.0.0.1:" + (server.address() as { port: number }).port
@@ -79,6 +81,23 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
   try {
     await call("/quizzes", undefined, "stranger", "GET", 401)
     await call("/auth/admin", { username: "admin", password: "admin" })
+    const token = cookies.admin.split("=")[1]
+    assert.equal(token.split(".").length, 3)
+    const secondServer = createApp(store).listen(0, "127.0.0.1")
+    await once(secondServer,"listening")
+    try {
+      const origin = "http://127.0.0.1:" + (secondServer.address() as {port:number}).port
+      const bearer = (path:string, value:string) => fetch(origin + "/api/" + path, {
+        headers:{Authorization:"Bearer " + value},
+      })
+      assert.equal((await bearer("quizzes",token)).status,200)
+      assert.equal((await bearer("me",token)).status,401)
+      assert.equal((await bearer("quizzes",token+"invalid")).status,401)
+      await call("/auth/admin/register",{username:"gestao",password:"teste123",confirmation:"teste123",authorization:"admin"},"gestao","POST",201)
+      await call("/auth/admin",{username:"gestao",password:"teste123"},"gestao")
+      await call("/auth/logout",{role:"admin"},"gestao")
+      assert.equal((await call("/auth/session",undefined,"gestao")).admin,false)
+    } finally { secondServer.close() }
     const quiz = await call(
       "/quizzes",
       {
@@ -262,19 +281,16 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
       true,
     )
     assert.equal((await call(`/turmas/${t1.id}/ranking`)).length, 1)
-    const reloaded = new Store(dir)
-    assert.equal(reloaded.read().respostas.find((a) => a.id === p.id)?.xp, 32)
-    assert.equal(
-      JSON.parse(readFileSync(resolve(dir, "respostas.json"), "utf8"))
-        .schemaVersion,
-      2,
-    )
+    assert.equal((await store.client.tentativa.findUniqueOrThrow({where:{id:p.id}})).pontuacao,32)
     const spa = await fetch(base + "/participar/qualquer-link")
     assert.equal(spa.status, 200)
     assert.match(await spa.text(), /id="root"/)
-    await store.change('respostas', s => {
+    await store.changeMany(['participantes','respostas'], s => {
       const original = s.respostas.find(a => a.id === p.id)!
-      for (let i = 0; i < 100; i++) s.respostas.push({ ...structuredClone(original), id: 'report-' + i, participantId: 'report-' + i, name: 'Participante do relatório ' + i })
+      for (let i = 0; i < 100; i++) {
+        s.participantes.push({...s.participantes[0], id:'report-'+i, email:'report'+i+'@example.org',jornadasDesbloqueadas:[]})
+        s.respostas.push({ ...structuredClone(original), id: 'report-' + i, participantId: 'report-' + i, name: 'Participante do relatório ' + i })
+      }
     })
     const multi = await fetch(base + `/api/relatorios/quizzes/${quiz.id}?formato=pdf`, { headers })
     const multiBytes = Buffer.from(await multi.arrayBuffer())
@@ -283,16 +299,17 @@ test("API: isolamento, retomada, concorrência, migração, relatórios e produ�
     await call(`/turmas/${t2.id}`, {name:'Turma renomeada'}, 'admin', 'PATCH')
     assert.equal((await call(`/turmas/${t2.id}`)).turma.name, 'Turma renomeada')
     await call(`/turmas/${t2.id}`, undefined, 'admin', 'DELETE')
-    assert.ok(!new Store(dir).read().respostas.some(r => r.turmaId === t2.id))
-    assert.ok(new Store(dir).read().respostas.some(r => r.turmaId === t1.id))
+    assert.ok(!(await store.read()).respostas.some(r => r.turmaId === t2.id))
+    assert.ok((await store.read()).respostas.some(r => r.turmaId === t1.id))
 
   } finally {
+    await store.dispose()
     server.closeAllConnections()
     await new Promise<void>((r) => server.close(() => r()))
   }
 })
 
-test("Migração preserva links, hashes e datas desconhecidas; não recria sementes", () => {
+test("Migração preserva links, hashes e datas desconhecidas; não recria sementes", async t => {
   mkdirSync(".cache", { recursive: true })
   const dir = mkdtempSync(resolve(".cache/test-migration-"))
   const legacy = {
@@ -330,7 +347,9 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
     ],
   }
   writeFileSync(resolve(dir, "quizzes.json"), JSON.stringify(legacy))
-  const first = new Store(dir).read()
+  const store=await testDatabase(dir,false)
+  t.after(()=>store.dispose())
+  const first = await store.read(true)
   assert.equal(
     first.turmas.find((t) => t.id === "link-antigo")?.code,
     "link-antigo",
@@ -346,11 +365,12 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
   )
   assert.deepEqual(
     JSON.parse(
-      readFileSync(resolve(dir, "quizzes.legacy-backup.json"), "utf8"),
+      readFileSync(resolve(dir, "quizzes.json"), "utf8"),
     ),
     legacy,
   )
-  assert.deepEqual(new Store(dir).read(), first)
+  await seed(store,dir,false,'admin')
+  assert.deepEqual(await store.read(true), first)
   assert.deepEqual(
     ranked([p, { ...p, id: "outro" }, { ...p, id: "terceiro", correct: 0, xp: 0 }]).map(
       (p) => p.position,
@@ -370,8 +390,7 @@ test('Editor aceita duas alternativas preenchidas e ignora slots vazios', async 
 
 test('Jornada: 60%, regressão, 100%, bloqueio, teto de XP e persistência', async () => {
   const dir = mkdtempSync(resolve('.cache/test-journey-'))
-  const store = new Store(dir)
-  await store.change('quizzes', s => { s.quizzes = [] })
+  const store = await testDatabase(dir,false)
   const server = createApp(store).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + (server.address() as {port:number}).port + '/api'
@@ -427,12 +446,11 @@ test('Jornada: 60%, regressão, 100%, bloqueio, teto de XP e persistência', asy
     await call('/participacoes/'+next.id+'/respostas/'+next.questions[0].id,{selected:0},'user','PUT')
     await call('/participacoes/'+next.id+'/conclusao',{})
     assert.ok((await call('/me')).available.every((s:{status:string})=>s.status==='completed'))
-    const persisted = new Store(dir).read().respostas.find(p=>p.id===finalId)!
+    const persisted = (await store.read()).respostas.find(p=>p.id===finalId)!
     assert.equal(persisted.melhorAcerto,5)
     assert.equal(persisted.xpEarned,32)
-    const raw = JSON.parse(readFileSync(resolve(dir,'respostas.json'),'utf8'))
-    assert.equal(raw.items.find((p:{id:string})=>p.id===finalId).melhorAcerto,5)
-  } finally { server.close(); await once(server,'close') }
+    assert.equal((await store.client.tentativa.findUniqueOrThrow({where:{id:finalId}})).melhorAcerto,5)
+  } finally { await store.dispose(); server.close(); await once(server,'close') }
 })
 
 test('Ranking: acertos, milissegundos, conclusão e registros sem tempo', () => {

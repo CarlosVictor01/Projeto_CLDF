@@ -1,11 +1,11 @@
 import {createApp} from '../server/app.ts'
-import {Store} from '../server/storage.ts'
+import {testDatabase} from './database.ts'
 import {mkdirSync,mkdtempSync,readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 mkdirSync('.cache',{recursive:true})
-const dir=mkdtempSync('.cache/trails-'), db=new Store(dir)
+const dir=mkdtempSync('.cache/trails-'), db=await testDatabase(dir)
 const server=createApp(db,true).listen(0,'127.0.0.1')
 await new Promise(r=>server.once('listening',r))
 const base='http://127.0.0.1:'+server.address().port
@@ -22,7 +22,7 @@ a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
 await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
 
-const q=db.read().quizzes[0]
+const q=(await db.read()).quizzes[0]
 await p.request.post(base+'/api/auth/register',{data:{name:'Pessoa Teste',email:'p@example.org',password:'senha123'}})
 const sent=[]
 p.on('request',r=>{if(r.url().endsWith('/conclusao')) sent.push(r.postDataJSON())})
@@ -53,7 +53,7 @@ for(const retry of [false,true]){
  }
  await p.getByText('Participação concluída!').waitFor()
 }
-const attempts=new Store(dir).read().respostas
+const attempts=(await db.read()).respostas
 assert.deepEqual(attempts.map(r=>r.respostasDetalhadas[1].correta),[false,true])
 assert.deepEqual(attempts.map(r=>r.xpEarned),[64,16])
 const second=attempts[1]
@@ -101,4 +101,4 @@ await db.change('respostas',s=>{s.respostas[0].answers=[]})
 assert.equal((await report('&modo=jornada')).analise.semDetalhamento,1)
 assert.equal((await report('&modo=jornada')).analise.questoes[1].totalRespostas,0)
 console.log('OK: primeira tentativa, resultado, filtros, distribuição, exportações e legado')
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await db.dispose()}

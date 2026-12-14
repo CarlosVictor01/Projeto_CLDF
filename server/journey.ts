@@ -54,7 +54,7 @@ export function journeyStages(state: State, participantId: string, id = defaultI
   const quizzes = new Map(state.quizzes.map(q => [q.id, q]))
   return (journey?.quizIds ?? []).map(quizId => {
     const q = quizzes.get(quizId)!
-    const attempts = state.respostas.filter(p => p.participantId === participantId && p.quizId === q.id && !p.demo)
+    const attempts = state.respostas.filter(p => p.participantId === participantId && p.quizId === q.id && !p.demo && (isEvent(p) || (p.jornadaId ?? defaultId) === id))
     const done = attempts.filter(p => p.status === 'completed')
     const bestCorrect = Math.min(q.questions.length, Math.max(0, ...done.map(p => p.correct)))
     const total = q.questions.length

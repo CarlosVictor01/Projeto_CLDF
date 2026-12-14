@@ -10,6 +10,7 @@ const proxy = {
 }
 
 export default defineConfig(({ mode }) => ({
+  optimizeDeps: { entries: ["index.html"] },
   build: { assetsInlineLimit: mode === "pages" ? 32768 : 4096 },
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     proxy,
+    watch: { ignored: ["**/data/**", "**/.cache/**"] },
     fs: {
       deny: [
         ".env",

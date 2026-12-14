@@ -6,7 +6,9 @@ export type Question = {
   correct: number
   explanation: string
 }
-export type Quiz = {
+type SoftDelete = { excluido?: boolean; excluidoEm?: string }
+export type Quiz = SoftDelete & {
+  restrito?: boolean
   modo: "evento" | "jornada"
   id: string
   title: string
@@ -30,7 +32,7 @@ export type Turma = {
   closedAt: string | null
   demo: boolean
 }
-export type Participant = Account & { createdAt: string | null; demo?: boolean }
+export type Participant = Account & { jornadasDesbloqueadas: string[]; createdAt: string | null; demo?: boolean }
 export type Answer = {
   questionId: string
   selected: number
@@ -41,24 +43,47 @@ export type Participation = {
   id: string
   participantId: string
   quizId: string
+  jornadaId?: string
   snapshot?: Quiz
   turmaId: string | null
+  turmaNome?: string
   name: string
   enrolledAt: string | null
   startedAt: string | null
   completedAt: string | null
+  tempoMs?: number
+  tempoSegundos?: number
   status: "enrolled" | "started" | "completed"
   answers: Answer[]
+  modo?: "evento" | "jornada"
+  respostasDetalhadas?: { questionId: string; alternativaEscolhida: number; correta: boolean }[]
   correct: number
   total: number
   xp: number
   xpEarned?: number
   melhorAcerto?: number
+  melhorPercentual?: number
+  partial?: boolean
   demo: boolean
 }
+export type Jornada = SoftDelete & {
+  id: string
+  titulo: string
+  descricao: string
+  tipo: "padrao" | "restrita"
+  codigoAcesso?: string
+  quizIds: string[]
+  ativa: boolean
+}
 export type State = {
+  jornadas: Jornada[]
+  administradores: Administrator[]
   quizzes: Quiz[]
   turmas: Turma[]
   participantes: Participant[]
   respostas: Participation[]
+}
+export type Administrator = Pick<Account, "id" | "salt" | "hash"> & {
+  username: string
+  createdAt: string
 }

@@ -33,6 +33,10 @@ export function useQuizEditor() {
   const { id } = useParams()
   const [modo, setModo] = useState<"evento" | "jornada">("evento")
   const [version, setVersion] = useState(1)
+  const [jornadas, setJornadas] = useState<{id:string; titulo:string; ativa:boolean}[]>([])
+  const [jornadaId, setJornadaId] = useState("")
+  const [semVinculo, setSemVinculo] = useState(false)
+  const mostrarDestino = modo === "jornada" && (!id || semVinculo)
   const [theme, setTheme] = useState("")
   const [description, setDescription] = useState("")
   const [loading, setLoading] = useState(!!id)
@@ -47,9 +51,14 @@ export function useQuizEditor() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   useEffect(() => {
+    if (mostrarDestino) request<typeof jornadas>("/api/jornadas")
+      .then(list => setJornadas(list.filter(j => j.ativa))).catch(e => setError(e.message))
+  }, [mostrarDestino])
+  useEffect(() => {
     if (!id) return
     request<{
       modo: "evento" | "jornada"
+      semVinculo: boolean
       title: string
       theme: string
       description: string
@@ -59,6 +68,8 @@ export function useQuizEditor() {
       .then((q) => {
         setModo((q.modo || "jornada").toLowerCase().trim() === "evento" ? "evento" : "jornada")
         setTitle(q.title)
+        setSemVinculo(q.semVinculo)
+        setJornadaId("")
         setTheme(q.theme)
         setDescription(q.description)
         setVersion(q.version)
@@ -79,9 +90,15 @@ export function useQuizEditor() {
       .finally(() => setLoading(false))
   }, [id])
 
-  const validation = useMemo(() => { try { return {payload: quizPayload(title, questions), message: ''} } catch(e) { return {payload: null, message: (e as Error).message} } }, [title, questions])
-  const isComplete = validation.payload !== null
-  const feedback = error || (attemptedSave ? validation.message : '')
+  const feedback = useMemo(() => {
+    if (error || !attemptedSave) return error
+    try {
+      quizPayload(title, questions)
+      return ""
+    } catch (e) {
+      return (e as Error).message
+    }
+  }, [error, attemptedSave, title, questions])
   useEffect(() => { setError('') }, [title, questions, modo, theme, description])
 
   const updateQuestion = (questionId: number, text: string) => {
@@ -172,6 +189,10 @@ export function useQuizEditor() {
 
   const saveQuiz = async (data: FormData) => {
     if (saving || saved || loading) return
+    if (mostrarDestino && jornadaId && !jornadas.some(j => j.id === jornadaId)) {
+      setError("Aguarde o carregamento e selecione uma jornada disponível.")
+      return
+    }
     const submitted = readQuizForm(data, questions)
     setTitle(submitted.title)
     setQuestions(submitted.questions)
@@ -188,11 +209,15 @@ export function useQuizEditor() {
     try {
       const quiz = await request<{ id: string; version: number }>(
         "/api/quizzes" + (id ? "/" + id : ""),
-        { title: submitted.title.trim(), modo, theme: theme.trim(), description: description.trim(), version, questions: payload },
+        { title: submitted.title.trim(), modo, jornadaId: id ? undefined : jornadaId,
+          destinoPendente: id && mostrarDestino && jornadaId ? jornadaId : undefined,
+          theme: theme.trim(), description: description.trim(), version, questions: payload },
         id ? "PATCH" : "POST",
       )
       setVersion(quiz.version)
       setSavedId(quiz.id)
+      if (id && mostrarDestino && jornadaId) setSemVinculo(false)
+      setJornadaId("")
       setSaved(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao salvar o quiz.")
@@ -203,7 +228,7 @@ export function useQuizEditor() {
   }
 
   return {
-    modo, setModo,
+    modo, setModo, jornadas, jornadaId, setJornadaId, mostrarDestino,
     editing: !!id,
     theme,
     setTheme,
@@ -219,7 +244,6 @@ export function useQuizEditor() {
     attemptedSave,
     saved,
     setSaved,
-    isComplete,
     updateQuestion,
     updateExplanation,
     updateOption,

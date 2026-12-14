@@ -17,7 +17,7 @@ try {
   await admin.goto(base + "/admin/login")
   await admin.getByLabel("Usuário").fill("admin")
   await admin.getByLabel("Senha", { exact: true }).fill("admin")
-  await admin.getByRole("button", { name: "Entrar", exact: true }).click()
+  await admin.getByRole("button", { name: "Entrar no Painel", exact: true }).click()
   await admin
     .getByRole("heading", { name: "Central do administrador", exact: true })
     .waitFor()
@@ -60,11 +60,8 @@ try {
   await admin.getByLabel('Quiz', {exact: true}).selectOption({label: quizTitle + ' (evento)'})
   await admin.getByLabel('Nome da turma/palestra').fill('Turma navegador')
   await admin.getByRole('button', {name: 'Criar turma', exact: true}).click()
-  await card.getByRole("button", { name: "Baixar QR Code", exact: true }).waitFor()
-  const url = await card
-    .locator("p")
-    .filter({ hasText: /^http.*\/participar\// })
-    .innerText()
+  await admin.getByRole("link", { name: "Salvar PDF" }).waitFor()
+  const url = base + "/participar/" + await admin.locator("main strong").innerText()
   const participant = await participantContext.newPage()
   participant.on("pageerror", (e) => errors.push(e.message))
   await participant.goto(url)
@@ -80,13 +77,15 @@ try {
   await participant.getByRole("radio").first().check()
   await participant.getByRole("button", { name: "Confirmar resposta" }).click()
   await participant
-    .getByText("Resposta correta! +16 pontos", { exact: true })
+    .getByText("Resposta correta!", { exact: true })
     .waitFor()
   await participant.reload()
   await participant.getByRole("button", { name: "Concluir quiz" }).click()
   await participant.getByText("+16 XP", { exact: true }).waitFor()
   await participant.getByRole("link", { name: "Ver minha evolução" }).click()
-  await participant.getByText("16 XP acumulados", { exact: true }).waitFor()
+  await participant.getByRole("heading", { name: "Suas conquistas" }).waitFor()
+  await participant.getByRole("heading", { name: "Histórico de participações" }).waitFor()
+  assert.equal(await participant.getByText(/XP acumulados|XP do nível|Etapas da Jornada/).count(), 0)
   assert.equal(
     await participant.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -97,8 +96,10 @@ try {
     path: ".cache/participant-mobile.png",
     fullPage: true,
   })
-  await card.getByRole("button", { name: "Ranking da turma" }).click()
-  await card.getByRole("rowheader", { name: "Pessoa de teste" }).waitFor()
+  await admin.getByRole("link", {name:/Voltar para Quizzes/}).click()
+  await admin.locator("summary").filter({hasText:quizTitle}).click()
+  await card.getByRole("link", { name: "Ranking da turma" }).click()
+  await admin.getByRole("rowheader", { name: "Pessoa de teste" }).waitFor()
   await admin.screenshot({ path: ".cache/admin-ranking.png", fullPage: true })
   await admin.goto(base + '/admin')
   await admin.getByRole('button', {name:/Relatórios/}).click()

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960">
+<defs><pattern id="wall" width="62" height="60" patternUnits="userSpaceOnUse"><rect width="62" height="60" fill="#96603c"/><rect width="15" height="60" fill="#432f2b"/></pattern></defs>
+<rect width="1440" height="960" fill="#203c5b"/>
+<path fill="url(#wall)" d="M0 110L1440 110V600H0Z"/>
+<rect x="375" y="130" width="690" height="325" fill="#175585"/>
+<path stroke="#fbe1a2" stroke-width="18" fill="none" d="M0 40Q720 230 1440 40M0 150Q720 345 1440 150"/>
+<path fill="#c69861" d="M150 410H1290V560H150Z"/>
+<path fill="none" stroke="#141e34" stroke-width="110" d="M0 480Q720 920 1440 480M-100 660Q720 1150 1540 660"/>
+<path fill="none" stroke="#c0915e" stroke-width="34" d="M0 490Q720 930 1440 490M-100 670Q720 1160 1540 670"/>
+<path stroke="#8ac1df" stroke-width="28" stroke-dasharray="54 96" fill="none" d="M0 448Q720 888 1440 448M-100 625Q720 1115 1540 625"/>
+</svg>

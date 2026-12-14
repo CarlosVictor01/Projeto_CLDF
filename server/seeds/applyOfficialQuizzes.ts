@@ -13,6 +13,7 @@ const result = await store.change('quizzes', state => {
       result.created.push(seed.title)
       continue
     }
+    if (existing.excluido) { result.unchanged.push(seed.title); continue }
     const { id: _id, ...content } = seed
     const equal = Object.entries(content).every(([key, value]) => JSON.stringify(existing[key as keyof typeof existing]) === JSON.stringify(value)) && existing.archivedAt === null
     if (equal) { result.unchanged.push(seed.title); continue }

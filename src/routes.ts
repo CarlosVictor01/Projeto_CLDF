@@ -1,5 +1,6 @@
 export const routes = {
   inicio: '/',
+  evento: '/evento',
   jornada: '/jornada',
   desafio: '/desafio',
   resultado: '/resultado',

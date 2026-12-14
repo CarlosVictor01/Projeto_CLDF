@@ -1,7 +1,10 @@
+import TurmaPage from "./features/admin/TurmaPage"
+import Jornadas from "./features/admin/Jornadas"
 import { routes } from "@/routes"
 import {
   Link,
   RouterProvider,
+  useRouteError,
   createBrowserRouter,
   Navigate,
 } from "react-router"
@@ -17,6 +20,18 @@ import Login, { protect, adminLoginLoader } from "./features/auth/Login"
 const participant = protect("participante")
 const admin = protect("admin")
 
+function EventAccessError() {
+  const error = useRouteError()
+  return (
+    <main className="p-6">
+      <h1>Não foi possível abrir o quiz.</h1>
+      <p role="alert">{error instanceof Error && !(error instanceof TypeError)
+        ? error.message : "Confira o link e a conexão com o servidor."}</p>
+      <Link to="/">Voltar ao início</Link>
+    </main>
+  )
+}
+
 const createRouter = createBrowserRouter
 const router = createRouter([
   { path: "/login", element: <Login key="participante" /> },
@@ -31,19 +46,14 @@ const router = createRouter([
     loader: async (args) => {
       await participant(args)
       return request<PublishedQuiz>(
-        "/api/acesso/" + args.params.id + "/inscricao",
+        "/api/acesso/" + encodeURIComponent(args.params.id ?? "") + "/inscricao",
         {},
       )
     },
-    errorElement: (
-      <main className="p-6">
-        <h1>Não foi possível abrir o quiz.</h1>
-        <p>Confira o link e a conexão com o servidor.</p>
-        <Link to="/">Voltar ao início</Link>
-      </main>
-    ),
+    errorElement: <EventAccessError />,
   },
-  { path: "/jornada/:id", Component: Participar, loader: async args => { await participant(args); return request<PublishedQuiz>("/api/jornada/" + args.params.id + "/inscricao", {}) } },
+  { path: "/jornada/:id", Component: Participar, loader: async args => { await participant(args); return request<PublishedQuiz>("/api/jornada/" + args.params.id + "/inscricao", { jornadaId: new URL(args.request.url).searchParams.get("trilha") ?? undefined }) }, errorElement: <main className="p-6">Etapa indisponível. <Link to="/jornada">Voltar à Jornada</Link></main> },
+  { path: routes.evento, loader: participant, element: <ParticipantHome page="Evento" /> },
   { path: routes.inicio, loader: participant, element: <ParticipantHome /> },
   {
     path: routes.jornada,
@@ -57,6 +67,9 @@ const router = createRouter([
     loader: participant,
     element: <ParticipantHome page="Progresso" />,
   },
+  { path: "/admin/jornadas", loader: admin, Component: Jornadas },
+  { path: "/admin/quizzes/turma/:turmaId/qr", loader: admin, element: <TurmaPage /> },
+  { path: "/admin/quizzes/turma/:turmaId/ranking", loader: admin, element: <TurmaPage ranking /> },
   { path: "/admin/quizzes", loader: admin, Component: PublishedQuizzes },
   { path: routes.admin, loader: admin, Component: AdminDashboard },
   { path: routes.criarQuiz, loader: admin, Component: CriarQuiz },

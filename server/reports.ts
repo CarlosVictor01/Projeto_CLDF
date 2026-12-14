@@ -1,17 +1,15 @@
+import type { QuestionAnalysis } from "./questionAnalysis"
+import { compareResults } from "./journey"
+import { formatDuration, milliseconds } from "../src/features/quiz/duration"
 import PDFDocument from "pdfkit"
 import type { Response } from "express"
 import type { Participation } from "./model"
 
 export function ranked(items: Participation[]) {
-  const sorted = [...items].sort(
-    (a, b) =>
-      Number(b.status === "completed") - Number(a.status === "completed") ||
-      b.xp - a.xp ||
-      a.name.localeCompare(b.name),
-  )
+  const sorted = [...items].sort((a,b) => compareResults(a,b) || a.name.localeCompare(b.name))
   let rank = 0
   return sorted.map((p, i) => {
-    if (!i || sorted[i - 1].xp !== p.xp) rank = i + 1
+    if (!i || compareResults(sorted[i - 1], p) !== 0) rank = i + 1
     return {
       ...p,
       position: p.status === "completed" ? rank : null,
@@ -47,7 +45,16 @@ export function exportReport(
   format: string,
   title: string,
   rows: ReportRow[],
+  analysis?: QuestionAnalysis,
 ) {
+  const columns = ["Questão", "Enunciado", "Respostas", "Acertos", "Erros", "% de Erro"]
+  const details = analysis?.questoes.map(q => [
+    analysis.variasVersoes ? "v" + q.versao + " · " + q.numero : String(q.numero),
+    q.enunciado, String(q.totalRespostas), String(q.totalAcertos), String(q.totalErros),
+    q.totalRespostas ? q.percentualErro + "%" : "—",
+  ])
+  const note = "Jornada: primeira tentativa finalizada por participante. Somente questões respondidas." +
+    (analysis?.semDetalhamento ? " Tentativas com detalhamento incompleto: " + analysis.semDetalhamento + "." : "")
   const date = (s: string | null) =>
     s
       ? new Date(s).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
@@ -68,6 +75,7 @@ export function exportReport(
       "Total de questões",
       "Percentual",
       "XP",
+      "Tempo (ms)",
       "Situação",
     ]
     const content = rows.map((r) => [
@@ -81,13 +89,14 @@ export function exportReport(
       r.total,
       r.percent,
       r.status === "completed" ? r.xp : "",
+      r.status === "completed" ? milliseconds(r) : "",
       r.status === "completed" ? "Concluído" : "Pendente",
     ])
     res
       .type("text/csv; charset=utf-8")
       .send(
         "\uFEFF" +
-          [header, ...content]
+          [header, ...content, ...(details ? [[], ["Desempenho por Questão"], [note], columns, ...details] : [])]
             .map((row) => row.map(cell).join(";"))
             .join("\r\n"),
       )
@@ -111,8 +120,8 @@ export function exportReport(
   )
   doc.text("Emitido em " + date(new Date().toISOString()))
   doc.moveDown()
-  const widths = [30, 110, 100, 90, 55, 50, 45]
-  const header = [
+  let widths = [30, 100, 92, 90, 50, 40, 42, 76]
+  let header = [
     "Pos.",
     "Participante",
     "Turma",
@@ -120,6 +129,7 @@ export function exportReport(
     "Acertos",
     "%",
     "XP",
+    "Tempo",
   ]
   const draw = (values: string[], heading = false) => {
     doc.font(heading ? "Helvetica-Bold" : "Helvetica").fontSize(9)
@@ -156,10 +166,26 @@ export function exportReport(
       r.status === "completed" ? `${r.correct}/${r.total}` : "—",
       r.percent === null ? "—" : `${r.percent}%`,
       r.status === "completed" ? String(r.xp) : "—",
+      r.status === "completed" ? formatDuration(r) : "—",
     ]),
   )
   if (!rows.length)
     doc.text("Nenhuma participação para os filtros selecionados.")
+  if (details) {
+    if (doc.y > 610) doc.addPage()
+    doc.font("Helvetica-Bold").fontSize(15).fillColor("#1b3f8b")
+      .text("Desempenho por Questão", 36, doc.y + 22, { width: 523 })
+    doc.font("Helvetica").fontSize(10).fillColor("#222222")
+      .text(note, 36, doc.y + 6, { width: 523 })
+    doc.moveDown()
+    widths = [56, 234, 66, 54, 45, 68]
+    header = columns
+    draw(header, true)
+    for (const [number, text, ...values] of details) {
+      const short = text.replace(/\s+/g, " ").trim()
+      draw([number, short.length > 140 ? short.slice(0, 137) + "…" : short, ...values])
+    }
+  }
   const range = doc.bufferedPageRange()
   for (let i = 0; i < range.count; i++) {
     doc.switchToPage(i)

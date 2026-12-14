@@ -34,7 +34,7 @@ try {
   }
   await page.getByRole('heading',{name:'Participação concluída!'}).waitFor()
   await page.getByText(count===3 ? '+48 XP' : '+32 XP',{exact:true}).waitFor()
-  await page.getByRole('link',{name:count===3 ? 'Voltar à trilha e tentar 100% novamente' : 'Continuar Jornada',exact:true}).click()
+  await page.getByRole('link',{name:count===3 ? 'Voltar à trilha' : 'Continuar Jornada',exact:true}).click()
   await page.locator('[aria-current="step"]').waitFor()
   if(count===3) {
    assert.ok((await page.locator('[aria-current="step"]').innerText()).includes('60%'))

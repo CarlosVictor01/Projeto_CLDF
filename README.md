@@ -36,6 +36,10 @@ Abra http://localhost:8443. O mesmo comando inicia o frontend Vite e a API na po
 
 Administrador: http://localhost:8443/admin/login — usuário `admin`, senha inicial `admin`. Defina `CLDF_ADMIN_PASSWORD` antes de disponibilizar o sistema publicamente. Participantes usam nome, e-mail e senha (mínimo 6 caracteres). A validação de e-mail é sintática, sem confirmação por mensagem. Senhas são armazenadas com scrypt e salt; cookies de sessão são HttpOnly/SameSite=Lax. Sessões expiram em 8 horas e são encerradas quando a API reinicia.
 
+## Cadastro administrativo
+
+Em **Portal administrativo → Criar conta**, informe usuário, senha e confirmação. O administrador principal deve autorizar o cadastro digitando a senha da conta `admin` no próprio dispositivo. Configure `CLDF_ADMIN_PASSWORD` antes de abrir o acesso a terceiros, pois a senha padrão também autoriza cadastros. O sistema inicia a sessão da nova conta e salva o usuário, salt e hash em `DATA_DIR/administradores.json`. Inclua esse arquivo no backup.
+
 ## Demonstrar
 
 1. Entre como administrador, abra **Criar novo quiz**, escolha um tema, preencha perguntas e marque as respostas corretas.
@@ -52,7 +56,8 @@ Administrador: http://localhost:8443/admin/login — usuário `admin`, senha ini
 - Cada acerto vale exatamente 16 pontos/XP, sem bônus. O servidor calcula o resultado.
 - Respostas confirmadas não podem ser alteradas. Só as questões já respondidas expõem o gabarito ao participante.
 - Nos quizzes da Jornada, o XP do perfil considera somente a evolução do melhor resultado por quiz, inclusive quando respondido em Evento. Exemplo: 3/5 = 48 XP; depois 5/5 = mais 32 XP; teto de 80 XP. Quizzes exclusivos de Evento mantêm a pontuação por turma.
-- Ranking por turma: empates compartilham posição (1, 1, 3). Pendentes ficam sem posição.
+- Ranking por turma e Jornada: mais acertos, menor tempo em milissegundos e conclusão mais antiga. Empates nos três critérios compartilham posição. Registros sem tempo ficam depois dos cronometrados com os mesmos acertos. Pendentes ficam sem posição.
+- O servidor mede o tempo da abertura da tentativa até a última resposta confirmada ou a saída parcial. Recarregar a página não reinicia o relógio. Uma nova tentativa começa do zero. Melhorar apenas o tempo não concede XP adicional.
 - CSV: UTF-8 com BOM, separador `;`, campos escapados e proteção contra fórmulas de planilha. Inclui identificação, turma, conclusão, acertos, total, percentual e XP.
 - PDF: cabeçalho CLDF, indicadores, tabela completa com paginação. Médias usam somente participações concluídas. Datas usam horário de Brasília; datas antigas desconhecidas aparecem como “Não registrada”.
 - Consolidado: uma linha por participação de Evento e uma linha pelo melhor resultado livre de cada pessoa/quiz da Jornada. Retentativas continuam disponíveis no histórico; não duplicam pessoas no ranking da Jornada.
@@ -182,3 +187,13 @@ Em `respostas.json`, `xp` permanece a pontuação integral da participação usa
 Para testar: execute `pnpm.cmd dev`, entre como participante e abra Jornada. Responda parcialmente à primeira etapa; ela deve continuar marcada como atual. Tente novamente com 100% e confira o avanço e apenas o XP adicional. O teste automatizado `pnpm.cmd test` cobre essa sequência e a persistência após reinicializar o armazenamento.
 
 Validação visual opcional com Playwright/Edge: usando um `DATA_DIR` de teste e o servidor ativo, execute `node tests/journey-browser.mjs` com `TEST_URL` (padrão http://localhost:8450) e `PLAYWRIGHT_PATH` configurados. Os testes usam contas e diretórios isolados, sem alterar as participações reais.
+
+## Jornadas restritas
+
+Em **Central do administrador → Criar nova jornada**, selecione os quizzes, ajuste a ordem e salve. Compartilhe o código ou projete o QR Code. Para celulares, selecione o endereço da mesma rede. O QR abre `/jornada?codigo=...` e o login preserva o destino. Qualquer participante com o código pode ingressar. Desativar a trilha suspende o acesso sem remover os vínculos.
+
+Em **Criar novo quiz → Jornada**, escolha a trilha de destino. A opção padrão publica para todos. Escolher uma restrita adiciona o quiz ao fim dela sem publicá-lo na padrão. Vincular um quiz público existente a outra jornada preserva seu acesso público. Cada trilha tem ordem própria, com 100% exigidos por etapa. O melhor resultado e o XP são compartilhados por quiz.
+
+O servidor inicializa `jornadas.json` e o campo `jornadasDesbloqueadas` em `participantes.json` ao iniciar. Inclua ambos nos backups. Os administradores listam e criam trilhas em `/api/jornadas` e editam com `PUT /api/jornadas/:id`. O participante consulta `GET /api/participante/jornadas` e envia `codigoAcesso` para `POST /api/participante/jornadas/desbloquear`.
+
+Para validar com Edge e Playwright, execute `pnpm.cmd build` e `node --import tsx tests/restricted-journeys.mjs`. O teste usa uma base temporária isolada e aceita `PLAYWRIGHT_PATH`.

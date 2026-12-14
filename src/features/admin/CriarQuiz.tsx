@@ -1,12 +1,13 @@
 import { Header } from "../../components/Header"
 import { QuizHelp } from "./QuizHelp"
+import { AdminBackLink } from "./AdminBackLink"
 import { useQuizEditor } from "./useQuizEditor"
 import { PlusIcon, TrashIcon, CheckIcon } from "./icons"
 import { Link } from "react-router"
 
 export default function CriarQuiz() {
   const {
-    title, modo, setModo,
+    title, modo, setModo, jornadas, jornadaId, setJornadaId, mostrarDestino,
     editing,
     theme,
     setTheme,
@@ -20,7 +21,6 @@ export default function CriarQuiz() {
     attemptedSave,
     saved,
     setSaved,
-    isComplete,
     updateQuestion,
     updateExplanation,
     updateOption,
@@ -35,12 +35,13 @@ export default function CriarQuiz() {
     <div className="min-h-screen bg-cldf-bg pb-28 font-body text-slate-900">
       <Header role="admin" />
 
-      <main className="mx-auto max-w-3xl px-5 py-8">
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        <div className="mb-5"><AdminBackLink /></div>
         <div className="mb-6"><p className="font-display text-sm font-extrabold uppercase tracking-widest text-cldf-blue">Conteúdo educativo</p><h1 className="mt-2 font-display text-3xl font-black text-slate-900">{editing ? 'Editar quiz' : 'Criar novo quiz'}</h1><p className="mt-2 text-sm text-slate-600">Organize perguntas e respostas para ampliar as trilhas de aprendizagem sobre cidadania.</p></div>
         {error && (
           <div role="alert" className="mb-4 flex gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 font-semibold text-red-800"><span aria-hidden="true">⚠</span><span>{error}</span></div>
         )}
-        <form id="quiz-editor" noValidate onSubmit={event => { event.preventDefault(); void saveQuiz(new FormData(event.currentTarget)) }}>
+        <form id="quiz-editor" noValidate onReset={() => setJornadaId("")} onSubmit={event => { event.preventDefault(); void saveQuiz(new FormData(event.currentTarget)) }}>
         <fieldset className="min-w-0" disabled={saving || loading}>
           {saved && (
             <div
@@ -82,7 +83,17 @@ export default function CriarQuiz() {
               </span>
             </div>
 
-            <label className="mb-4 block font-bold">Modo<select className="mt-2 w-full rounded-xl border p-3" value={modo} onChange={e => { setModo(e.target.value as 'evento' | 'jornada'); setSaved(false) }}><option value="evento">Evento — acesso por turma/QR Code</option><option value="jornada">Jornada — disponível para todos</option></select></label>
+            <label className="mb-4 block font-bold">Modo<select className="mt-2 w-full rounded-xl border p-3" value={modo} onChange={e => {
+              setModo(e.target.value as 'evento' | 'jornada')
+              setJornadaId("")
+              setSaved(false)
+            }}><option value="evento">Evento — acesso por turma/QR Code</option><option value="jornada">Jornada — trilha de aprendizagem</option></select></label>
+          {mostrarDestino && <label className="mb-4 block font-bold">Jornada de destino
+            <select className="mt-2 w-full rounded-xl border p-3" value={jornadaId} onChange={e => {setJornadaId(e.target.value); setSaved(false)}}>
+              <option value="">Nenhuma (vincular posteriormente)</option>
+              {jornadas.map(j => <option key={j.id} value={j.id}>{j.titulo}{j.id === "jornada-padrao" ? " (padrão)" : " (restrita)"}</option>)}
+            </select>
+          </label>}
           <label className="mb-4 block">
               Tema
               <input

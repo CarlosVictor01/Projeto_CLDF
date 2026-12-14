@@ -6,15 +6,15 @@ function Icon({ kind, ...props }: SVGProps<SVGSVGElement> & { kind: 'check' | 'l
  </svg>
 }
 export type JourneyStage = {
- id: string; title: string; theme: string; status: string; bestCorrect: number
- total: number; percent: number; xp: number; maxXp: number; attempted: boolean
+ jornadaId: string; id: string; title: string; theme: string; status: string; bestCorrect: number
+ total: number; percent: number; xp: number; maxXp: number; attempted: boolean; inProgress: boolean
 }
 export function JourneyMap({ stages }: { stages: JourneyStage[] }) {
  const complete = stages.length > 0 && stages.every(s => s.status === 'completed')
  return <section aria-label="Mapa da Jornada" className="pb-8">
   <p className="mb-6 text-slate-600">Acerte 100% para abrir o próximo caminho. Nas retentativas, ganhe XP apenas pela melhoria do seu resultado.</p>
-  {!stages.length && <p>Nenhuma etapa disponível no momento.</p>}
   <ol>{stages.map((s, i) => {
+   const link = '/jornada/' + s.id + (s.jornadaId === 'jornada-padrao' ? '' : '?trilha=' + s.jornadaId)
    const current = s.status === 'current', mastered = s.status === 'completed'
    return <li key={s.id} aria-current={current ? 'step' : undefined}>
     {i > 0 && <svg aria-hidden="true" viewBox="0 0 100 32" className="mx-auto h-12 w-2/3" preserveAspectRatio="none"><path d={i % 2 ? 'M 30 0 C 30 16 70 16 70 32' : 'M 70 0 C 70 16 30 16 30 32'} fill="none" stroke={stages[i-1].status === 'completed' ? '#059669' : '#cbd5e1'} strokeWidth="2" strokeDasharray={stages[i-1].status === 'completed' ? undefined : '3 3'} /></svg>}
@@ -24,11 +24,11 @@ export function JourneyMap({ stages }: { stages: JourneyStage[] }) {
       <div><p className="text-xs font-bold uppercase">Etapa {i+1}{current ? ' · Você está aqui' : ''}</p><h2 className="font-display text-lg font-bold">{s.title}</h2></div>
      </div>
      <p className="mb-3 text-sm">{s.theme}</p>
-     {mastered ? <><p className="font-bold text-emerald-800">100% • {s.xp}/{s.maxXp} XP</p><Link className="mt-3 inline-block py-2 font-semibold text-cldf-blue underline" to={'/jornada/'+s.id}>Revisar conteúdo</Link></> : !current ? <p className="text-sm">Conclua a etapa anterior com 100% para desbloquear.</p> : <>
+     {mastered ? <><p className="font-bold text-emerald-800">100% • {s.xp}/{s.maxXp} XP</p><Link className="mt-3 inline-block py-2 font-semibold text-cldf-blue underline" to={link}>Revisar conteúdo</Link></> : !current ? <p className="text-sm">Conclua a etapa anterior com 100% para desbloquear.</p> : <>
       <p className="font-semibold">{s.percent}% concluído{s.attempted && <> — {s.total-s.bestCorrect === 1 ? 'falta 1 acerto' : 'faltam '+(s.total-s.bestCorrect)+' acertos'} para avançar</>}</p>
       <progress className="my-3 w-full accent-emerald-600" aria-label="Melhor aproveitamento da etapa" value={s.bestCorrect} max={s.total} />
       <p className="text-sm">{s.xp}/{s.maxXp} XP conquistados</p>
-      <Link className="mt-4 block rounded-xl bg-cldf-blue p-4 text-center font-bold text-white" to={'/jornada/'+s.id}>{s.attempted ? 'Tentar 100% novamente' : 'Iniciar'}</Link>
+      <Link className="mt-4 block rounded-xl bg-cldf-blue p-4 text-center font-bold text-white" to={link}>{s.inProgress ? 'Retomar quiz' : s.attempted ? 'Tentar 100% novamente' : 'Iniciar'}</Link>
      </>}
     </article>
    </li>

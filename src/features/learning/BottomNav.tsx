@@ -7,17 +7,23 @@ const items = [
   { path: routes.progresso, icon: '📊', label: 'Progresso' },
 ]
 
-export function BottomNav() {
+export function BottomNav({ onLeave }: { onLeave?: (path: string) => void }) {
   return (
-    <nav aria-label="Navegação principal" className="sticky bottom-0 flex justify-around border-t border-blue-100 bg-white pt-2.5 pb-3.5">
+    <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(5rem+env(safe-area-inset-bottom))] w-full grid-cols-3 border-t border-blue-100 bg-white pb-[env(safe-area-inset-bottom)]">
       {items.map(item => (
         <NavLink key={item.path} to={item.path} end
-          className="flex flex-col items-center gap-[3px] rounded-xl px-5 py-1 font-display text-[11px] font-semibold text-gray-400 aria-[current=page]:font-extrabold aria-[current=page]:text-cldf-blue">
+          onClick={event => {
+            if (onLeave) {
+              event.preventDefault()
+              onLeave(item.path)
+            }
+          }}
+          className="flex h-20 w-full min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl font-display text-[11px] font-semibold text-gray-400 aria-[current=page]:font-extrabold aria-[current=page]:text-cldf-blue">
           {({ isActive }) => (
             <>
               <span aria-hidden="true" className="text-[22px]">{item.icon}</span>
               {item.label}
-              {isActive && <span className="size-1 rounded-full bg-cldf-blue" />}
+              <span className={"size-1 rounded-full " + (isActive ? "bg-cldf-blue" : "bg-transparent")} />
             </>
           )}
         </NavLink>

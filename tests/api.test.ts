@@ -6,6 +6,45 @@ import { once } from "node:events"
 import { Store } from "../server/storage"
 import { createApp } from "../server/app"
 import { ranked } from "../server/reports"
+import { filteredReport } from "../server/reportFilters"
+
+test("JSON legado: evento sem turma, tempo parcial, primeira tentativa e jornada vazia", async () => {
+  mkdirSync(".cache", { recursive: true })
+  const dir = mkdtempSync(resolve(".cache/legacy-audit-"))
+  const state = new Store(dir).read()
+  const quiz = state.quizzes[0]
+  const question = quiz.questions[0]
+  const save = (file: string, items: unknown[]) =>
+    writeFileSync(resolve(dir, file + ".json"), JSON.stringify({ schemaVersion: 2, items }))
+  save("jornadas", [
+    { id: "vazia", tipo: "restrita", titulo: "Vazia", ativa: true },
+    { id: "excluida", tipo: "restrita", titulo: "Antiga", ativa: true, excluido: true },
+  ])
+  const attempt = {
+    participantId: "aluno", name: "Aluno", quizId: quiz.id, total: 1,
+    status: "completed", correct: 0, xp: 0, completedAt: null,
+    answers: [{questionId: question.id, selected: (question.correct+1)%question.options.length, correct:false}],
+  }
+  save("respostas", [
+    {...attempt, id:"evento", modo:"evento", tempoSegundos:12},
+    {...attempt, id:"primeira", turmaId:null},
+    {...attempt, id:"segunda", turmaId:null, correct:1, xp:16, tempoMs:3150,
+      completedAt:"2026-10-05T15:00:00Z", answers:[{questionId:question.id, selected:question.correct, correct:true}]},
+  ])
+  const migrated = new Store(dir).read()
+  assert.deepEqual(migrated.jornadas.find(j=>j.id==="vazia")?.quizIds, [])
+  assert.equal(migrated.jornadas.find(j=>j.id==="excluida")?.ativa,false)
+  const event = filteredReport(migrated, {modo:"evento",quizId:quiz.id})
+  assert.equal(event.rows.length,1)
+  assert.equal(event.rows[0].tempoMs,12000)
+  assert.equal(event.rows[0].turmaId,null)
+  const report = filteredReport(migrated, {modo:"jornada",quizId:quiz.id})
+  assert.equal(report.rows.length,1)
+  assert.equal(report.rows[0].tempoSegundos,3)
+  assert.equal(report.analise?.questoes[0].totalRespostas,1)
+  assert.equal(report.analise?.questoes[0].totalErros,1)
+  assert.equal(report.analise?.questoes[0].distribuicaoAlternativas[question.correct].quantidade,0)
+})
 
 test("API: isolamento, retomada, concorrência, migração, relatórios e produção", async () => {
   mkdirSync(".cache", { recursive: true })
@@ -313,7 +352,7 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
   )
   assert.deepEqual(new Store(dir).read(), first)
   assert.deepEqual(
-    ranked([p, { ...p, id: "outro" }, { ...p, id: "terceiro", xp: 0 }]).map(
+    ranked([p, { ...p, id: "outro" }, { ...p, id: "terceiro", correct: 0, xp: 0 }]).map(
       (p) => p.position,
     ),
     [1, 1, 3],
@@ -394,4 +433,18 @@ test('Jornada: 60%, regressão, 100%, bloqueio, teto de XP e persistência', asy
     const raw = JSON.parse(readFileSync(resolve(dir,'respostas.json'),'utf8'))
     assert.equal(raw.items.find((p:{id:string})=>p.id===finalId).melhorAcerto,5)
   } finally { server.close(); await once(server,'close') }
+})
+
+test('Ranking: acertos, milissegundos, conclusão e registros sem tempo', () => {
+  const base = { status: 'completed', correct: 4, xp: 64, name: 'Pessoa', completedAt: '2026-01-02T00:00:00Z' } as Parameters<typeof ranked>[0][number]
+  const rows = ranked([
+    { ...base, id: 'legado' },
+    { ...base, id: 'lento', tempoMs: 42999 },
+    { ...base, id: 'rápido', tempoMs: 42001 },
+    { ...base, id: 'primeiro', tempoMs: 42001, completedAt: '2026-01-01T00:00:00Z' },
+    { ...base, id: 'perfeito', correct: 5, xp: 80 },
+    { ...base, id: 'menos', correct: 3, tempoMs: 1000 }
+  ])
+  assert.deepEqual(rows.map(r => r.id), ['perfeito','primeiro','rápido','lento','legado','menos'])
+  assert.deepEqual(rows.map(r => r.position), [1,2,3,4,5,6])
 })

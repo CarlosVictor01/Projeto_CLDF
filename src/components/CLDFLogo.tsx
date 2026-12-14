@@ -1,16 +1,13 @@
 import logo from '../../icon/icon.jpg'
 
-export function CLDFBadge({ login = false }: { login?: boolean }) {
-  const size = login ? 56 : 52
+function CLDFBadge() {
   return (
     <img
       src={logo}
       alt="CLDF"
-      width={size}
-      height={size}
-      className={`shrink-0 rounded-full bg-[#f3edd3] object-contain object-center p-1.5 ${
-        login ? 'size-14 shadow-sm' : 'size-[52px] shadow-[0_2px_12px_rgba(0,0,0,0.18)]'
-      }`}
+      width={52}
+      height={52}
+      className="size-[52px] shrink-0 rounded-full bg-[#f3edd3] object-contain object-center p-1.5 shadow-[0_2px_12px_rgba(0,0,0,0.18)]"
     />
   )
 }

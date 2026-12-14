@@ -1,4 +1,4 @@
-import { CLDFBadge } from '../../components/CLDFLogo'
+import { LoginBadge } from './LoginBadge'
 import campus from './campus.svg'
 import plenary from './plenary.svg'
 import { useState, type FormEvent } from 'react'
@@ -65,7 +65,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
     <section className="relative z-10 w-full max-w-md rounded-3xl border border-white/80 bg-white/90 p-6 shadow-2xl backdrop-blur-md sm:p-8">
       <div className="mb-6 text-center">
         <div className="mb-5 flex items-center justify-center gap-3 font-display text-2xl font-black text-cldf-blue">
-          <CLDFBadge login />
+          <LoginBadge />
           {admin ? 'CLDF' : 'Jornada Cidadã'}
         </div>
         <span className={'inline-block rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wide ' + (admin ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900')}>

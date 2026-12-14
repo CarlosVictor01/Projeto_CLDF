@@ -371,6 +371,12 @@ test("Migração preserva links, hashes e datas desconhecidas; não recria semen
   )
   await seed(store,dir,false,'admin')
   assert.deepEqual(await store.read(true), first)
+  await seed(store,dir,false,'nova-senha-de-teste')
+  const updated = await store.read(true)
+  assert.notEqual(updated.administradores[0].hash, first.administradores[0].hash)
+  assert.deepEqual({ ...updated, administradores: first.administradores }, first)
+  await seed(store,dir,false,'nova-senha-de-teste')
+  assert.deepEqual(await store.read(true), updated)
   assert.deepEqual(
     ranked([p, { ...p, id: "outro" }, { ...p, id: "terceiro", correct: 0, xp: 0 }]).map(
       (p) => p.position,

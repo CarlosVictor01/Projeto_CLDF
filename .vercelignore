@@ -1,0 +1,6 @@
+.env
+.env.*
+.cache/
+data/
+.pnpm-store/
+tests/

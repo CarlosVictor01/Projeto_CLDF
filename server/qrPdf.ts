@@ -3,8 +3,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QRCodeSVG } from "qrcode.react"
 import type { Response } from "express"
-import { RequestError } from "./auth"
-import type { State } from "./model"
+import { RequestError } from "./auth.js"
+import type { State } from "./model.js"
 
 export function qrPdf(res: Response, state: State, kind: string, id: string, origin: unknown) {
   const journey = kind === "jornada" && state.jornadas.find(j => j.id === id && j.ativa && !j.excluido)

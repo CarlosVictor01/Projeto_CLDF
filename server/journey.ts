@@ -1,6 +1,6 @@
-import type { State, Participation, Jornada } from './model'
+import type { State, Participation, Jornada } from './model.js'
 
-import { milliseconds } from '../src/features/quiz/duration'
+import { milliseconds } from '../src/features/quiz/duration.js'
 
 export function isEvent(p: Participation) {
   return !!p.turmaId || p.modo === 'evento'

@@ -14,7 +14,7 @@ try{
 const a=await browser.newPage()
 a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
-await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
+await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:'admin'}})
 const [first,second]=(await db.read()).quizzes
 await a.goto(base+'/admin')
 for (const title of ['Criar novo quiz','Quizzes publicados','Criar nova jornada','Jornadas Cadastradas','Relatórios']) {

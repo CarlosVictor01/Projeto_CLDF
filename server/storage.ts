@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient } from "@prisma/client"
 import { isDeepStrictEqual } from "node:util"
-import { prisma } from "./prisma"
-import type { State, Participation, Quiz, Answer } from "./model"
-import { defaultId, isEvent, syncJourneys } from "./journey"
+import { prisma } from "./prisma.js"
+import type { State, Participation, Quiz, Answer } from "./model.js"
+import { defaultId, isEvent, syncJourneys } from "./journey.js"
 
 type Tx = Prisma.TransactionClient
 const iso = (date: Date | null) => date?.toISOString() ?? null
@@ -164,7 +164,7 @@ async function persist(tx: Tx, before: State, state: State) {
   for (const a of changed(before.administradores, state.administradores)) {
     await tx.admin.upsert({
       where: { login: a.username },
-      update: {},
+      update: a.username === "admin" ? { senhaHash: a.salt + ":" + a.hash } : {},
       create: {
         id: a.id,
         login: a.username,

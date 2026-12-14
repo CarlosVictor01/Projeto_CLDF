@@ -21,7 +21,7 @@ await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
 await a.goto(base+'/admin/login')
 await a.getByRole('heading',{name:'Portal de Gestão de Quizzes',exact:true}).waitFor()
 await a.getByLabel('Usuário').fill('admin')
-await a.getByLabel('Senha',{exact:true}).fill(process.env.CLDF_ADMIN_PASSWORD || 'admin')
+await a.getByLabel('Senha',{exact:true}).fill('admin')
 await a.getByRole('button',{name:'Entrar no Painel'}).click()
 await a.waitForURL(base+'/admin')
 const quiz=await (await a.request.post(base+'/api/quizzes',{data:{

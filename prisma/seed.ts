@@ -35,22 +35,19 @@ export async function seed(
           }
       }
       add(state.administradores, source.administradores)
-      if (!state.administradores.some((a) => a.username === "admin")) {
-        if (
-          !password ||
-          (!demo &&
-            process.env.NODE_ENV === "production" &&
-            password === "admin")
-        )
-          throw Error(
-            "Defina CLDF_ADMIN_PASSWORD para criar o administrador inicial.",
-          )
+      const admin = state.administradores.find((a) => a.username === "admin")
+      const production = process.env.NODE_ENV === "production" || !!process.env.VERCEL
+      if (!password?.trim() || (!demo && production && password.trim() === "admin"))
+        throw Error("Defina uma senha segura em CLDF_ADMIN_PASSWORD.")
+      if (!admin || scryptSync(password, admin.salt, 64).toString("hex") !== admin.hash) {
         const salt = randomBytes(16).toString("hex")
-        state.administradores.push({
+        const hash = scryptSync(password, salt, 64).toString("hex")
+        if (admin) Object.assign(admin, { salt, hash })
+        else state.administradores.push({
           id: "admin",
           username: "admin",
           salt,
-          hash: scryptSync(password, salt, 64).toString("hex"),
+          hash,
           createdAt: new Date().toISOString(),
         })
       }

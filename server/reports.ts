@@ -1,9 +1,9 @@
-import type { QuestionAnalysis } from "./questionAnalysis"
-import { compareResults } from "./journey"
-import { formatDuration, milliseconds } from "../src/features/quiz/duration"
+import type { QuestionAnalysis } from "./questionAnalysis.js"
+import { compareResults } from "./journey.js"
+import { formatDuration, milliseconds } from "../src/features/quiz/duration.js"
 import PDFDocument from "pdfkit"
 import type { Response } from "express"
-import type { Participation } from "./model"
+import type { Participation } from "./model.js"
 
 export function ranked(items: Participation[]) {
   const sorted = [...items].sort((a,b) => compareResults(a,b) || a.name.localeCompare(b.name))

@@ -8,7 +8,8 @@ const require = createRequire(import.meta.url)
 process.env.NODE_ENV ??= 'development'
 // Apenas para a instalação local opcional, separada do serviço PostgreSQL do Windows.
 const bin = process.env.LOCAL_POSTGRES_BIN
-if (bin && existsSync("data/postgres-local/PG_VERSION") && process.env.DATABASE_URL) {
+if (process.env.NODE_ENV !== "production" && !process.env.VERCEL &&
+    bin && existsSync("data/postgres-local/PG_VERSION") && process.env.DATABASE_URL) {
   const url = new URL(process.env.DATABASE_URL)
   if (url.hostname === "127.0.0.1" && url.port === "55439") {
     const options = { windowsHide: true, stdio: "inherit" }

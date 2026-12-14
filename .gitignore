@@ -1,4 +1,5 @@
 data/
+.vercel/
 node_modules/
 dist/
 build/

@@ -1,6 +1,6 @@
-import { qrPdf } from "./qrPdf"
-import { filteredReport } from './reportFilters'
-import { defaultId, isEvent, unlocked, journeyStages, refreshJourneyRecords, reportParticipations } from './journey'
+import { qrPdf } from "./qrPdf.js"
+import { filteredReport } from './reportFilters.js'
+import { defaultId, isEvent, unlocked, journeyStages, refreshJourneyRecords, reportParticipations } from './journey.js'
 import express, {
   type Request,
   type Response,
@@ -9,10 +9,10 @@ import express, {
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 import { networkInterfaces } from "node:os"
 import { resolve } from "node:path"
-import { authenticate, requireSession, RequestError } from "./auth"
-import { Store } from "./storage"
-import type { State, Quiz, Turma, Participation, Question } from "./model"
-import { exportReport, ranked, statistics } from "./reports"
+import { authenticate, requireSession, RequestError } from "./auth.js"
+import { Store } from "./storage.js"
+import type { State, Quiz, Turma, Participation, Question } from "./model.js"
+import { exportReport, ranked, statistics } from "./reports.js"
 
 const now = () => new Date().toISOString()
 function check(value: unknown, message: string): asserts value {
@@ -189,6 +189,10 @@ export function createApp(
       }
       if (path[0] === "rede") {
         requireSession(req, "admin")
+        if (process.env.VERCEL) {
+          res.json([])
+          return
+        }
         res.json(
           Object.values(networkInterfaces())
             .flat()
@@ -732,7 +736,7 @@ export function createApp(
       next(error)
     }
   })
-  if (production) {
+  if (production && !process.env.VERCEL) {
     app.use(express.static(resolve("dist")))
     app.use((req, res, next) =>
       req.method === "GET" && !req.path.startsWith("/api")

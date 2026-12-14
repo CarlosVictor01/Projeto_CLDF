@@ -14,7 +14,7 @@ try{
 const a=await browser.newPage()
 a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
-await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
+await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:'admin'}})
 
 const quiz=(await db.read()).quizzes[0]
 const turma=await (await a.request.post(base+'/api/quizzes/'+quiz.id+'/turmas',{data:{name:'Escola A'}})).json()

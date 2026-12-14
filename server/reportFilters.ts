@@ -1,9 +1,9 @@
-import { analyzeQuestions } from "./questionAnalysis"
-import type { State, Participation } from './model'
-import { reportStatus, quizLabel, journeyLabel } from '../src/features/admin/reportStatus'
-import { RequestError } from './auth'
-import { ranked, statistics } from './reports'
-import { defaultId, isEvent, reportParticipations } from './journey'
+import { analyzeQuestions } from "./questionAnalysis.js"
+import type { State, Participation } from './model.js'
+import { reportStatus, quizLabel, journeyLabel } from '../src/features/admin/reportStatus.js'
+import { RequestError } from './auth.js'
+import { ranked, statistics } from './reports.js'
+import { defaultId, isEvent, reportParticipations } from './journey.js'
 
 export function filteredReport(state: State, filters: { modo?: string; quizId?: string; turmaId?: string; situacao?: string; jornadaId?: string }) {
   const { modo = 'todos', quizId = '', turmaId = '', situacao = 'todos', jornadaId = '' } = filters

@@ -8,12 +8,14 @@ export async function testDatabase(dir: string, demo = true) {
   const url = new URL(
     process.env.TEST_DATABASE_URL || process.env.DATABASE_URL!,
   )
+  const main = process.env.DATABASE_URL && new URL(process.env.DATABASE_URL)
   if (
-    !process.env.TEST_DATABASE_URL &&
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+    (!process.env.TEST_DATABASE_URL || (main && main.hostname === url.hostname &&
+      main.pathname === url.pathname && main.username === url.username))
   )
     throw Error(
-      "Para testes remotos configure TEST_DATABASE_URL separadamente.",
+      "Use TEST_DATABASE_URL apontando para um banco de testes separado.",
     )
   const schema = "test_" + randomUUID().replaceAll("-", "")
   url.searchParams.set("schema", schema)

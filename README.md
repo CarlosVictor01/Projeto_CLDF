@@ -25,7 +25,22 @@ O login usa JWT HS256 com validade de 8 horas por cookie HttpOnly SameSite=Lax. 
 
 ## Cadastro administrativo
 
-Em **Portal administrativo → Criar conta**, informe usuário, senha e confirmação. O administrador principal deve autorizar o cadastro digitando a senha da conta `admin` no próprio dispositivo. O seed cria admin com CLDF_ADMIN_PASSWORD somente se a conta não existir. Alterar a variável depois não troca a senha persistida.
+Em **Portal administrativo → Criar conta**, informe usuário, senha e confirmação. O administrador principal deve autorizar o cadastro digitando a senha da conta `admin` no próprio dispositivo. O seed cria ou atualiza a senha de `admin` com `CLDF_ADMIN_PASSWORD`, preservando os demais administradores. Use uma senha forte. A mudança entra em vigor ao executar o seed.
+
+## Vercel e PostgreSQL remoto
+
+Na Vercel, configure o projeto como Vite na raiz do repositório. Defina `DATABASE_URL` e um `JWT_SECRET` exclusivo de produção nas variáveis do servidor. Evite o prefixo `VITE_` para segredos. Use um banco separado para previews. Reserve `CLDF_ADMIN_PASSWORD` para o ambiente onde executar o seed.
+
+O comando de instalação gera o Prisma Client via `postinstall`. O build executa `pnpm build`. A função `api/index.ts` atende a API e a Vercel serve `dist` com fallback para a SPA. O processo local do PostgreSQL fica desativado na Vercel e em produção.
+
+Para sincronizar uma base nova, execute os comandos abaixo na máquina com os JSON originais, depois de conferir o destino de `DATABASE_URL`. O deploy não executa o seed. Antes de novas versões com alterações de schema, aplique apenas as migrations pendentes.
+
+```powershell
+pnpm.cmd prisma migrate deploy
+pnpm.cmd prisma db seed
+```
+
+Após publicar, verifique `/api/health`, recarregue `/admin/login` e teste o login administrativo. Com `DATABASE_URL` remota, o comando de desenvolvimento também usa o banco remoto. Para testes automatizados, configure `TEST_DATABASE_URL` para outro banco.
 
 ## Demonstrar
 

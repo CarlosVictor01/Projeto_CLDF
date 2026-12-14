@@ -24,7 +24,7 @@ try {
     assert.ok(response.ok(),await response.text())
     return response.json()
   }
-  await post(a,'auth/admin',{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'})
+  await post(a,'auth/admin',{username:'admin',password:'admin'})
   await post(p,'auth/register',{name:'Ana',email:'ana@example.org',password:'senha123'})
   const questions = [{text:'Primeira pergunta?',options:['Sim','Não'],correct:0}]
   const event = await post(a,'quizzes',{title:'Oficina teste',modo:'evento',questions})

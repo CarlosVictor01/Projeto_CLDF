@@ -1,5 +1,5 @@
-import type { Participation, Quiz, State } from "./model"
-import { isEvent } from "./journey"
+import type { Participation, Quiz, State } from "./model.js"
+import { isEvent } from "./journey.js"
 
 function questionsFor(quiz: Quiz) {
   return quiz.questions.map((q, index) => ({

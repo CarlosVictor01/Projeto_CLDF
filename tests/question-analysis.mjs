@@ -20,7 +20,7 @@ const submit=()=>p.locator('form button').click()
 const a=await browser.newPage()
 a.setDefaultTimeout(4500)
 await a.route('https://**/*',r=>r.fulfill({contentType:'text/css',body:''}))
-await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:process.env.CLDF_ADMIN_PASSWORD || 'admin'}})
+await a.request.post(base+'/api/auth/admin',{data:{username:'admin',password:'admin'}})
 
 const q=(await db.read()).quizzes[0]
 await p.request.post(base+'/api/auth/register',{data:{name:'Pessoa Teste',email:'p@example.org',password:'senha123'}})

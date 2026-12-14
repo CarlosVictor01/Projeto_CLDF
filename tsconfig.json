@@ -19,5 +19,5 @@
     "strict": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "server", "prisma", "prisma.config.ts", "vite.config.ts"]
+  "include": ["src", "api", "server", "prisma", "prisma.config.ts", "vite.config.ts"]
 }
